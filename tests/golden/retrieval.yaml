@@ -1,0 +1,48 @@
+# Cada entrada: una pregunta y la fuente que DEBERIA recuperarse.
+# La fuente es el nombre de fichero, no la ruta completa.
+preguntas:
+  - pregunta: "hasta cuando se pospuso el lanzamiento del portal"
+    corpus: notas
+    fuente_esperada: reunion-abril.md
+  - pregunta: "quien es responsable de la migracion de base de datos"
+    corpus: notas
+    fuente_esperada: reunion-abril.md
+  - pregunta: "cual es el presupuesto aprobado para la migracion"
+    corpus: notas
+    fuente_esperada: reunion-abril.md
+  - pregunta: "quienes asistieron a la reunion de planificacion"
+    corpus: notas
+    fuente_esperada: reunion-abril.md
+  - pregunta: "cuanto costo el hotel en Lisboa"
+    corpus: notas
+    fuente_esperada: gastos-viaje.md
+  - pregunta: "cual es el total reembolsable del viaje"
+    corpus: notas
+    fuente_esperada: gastos-viaje.md
+  - pregunta: "cuantos anos hay que guardar los tickets"
+    corpus: notas
+    fuente_esperada: gastos-viaje.md
+  - pregunta: "obtener_si_vigente"
+    corpus: codigo
+    fuente_esperada: cache.py
+  - pregunta: "como se invalida la cache entera"
+    corpus: codigo
+    fuente_esperada: cache.py
+  - pregunta: "cuanto dura por defecto el ttl de la cache"
+    corpus: codigo
+    fuente_esperada: cache.py
+  - pregunta: "CacheExpirable"
+    corpus: codigo
+    fuente_esperada: cache.py
+  - pregunta: "aplicar_descuento_por_volumen"
+    corpus: codigo
+    fuente_esperada: facturacion.py
+  - pregunta: "descuento a partir de 200 unidades"
+    corpus: codigo
+    fuente_esperada: facturacion.py
+  - pregunta: "que tipo de iva se aplica por defecto"
+    corpus: codigo
+    fuente_esperada: facturacion.py
+  - pregunta: "calcular_total_con_iva"
+    corpus: codigo
+    fuente_esperada: facturacion.py
