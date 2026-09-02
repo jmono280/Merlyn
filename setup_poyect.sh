@@ -1,9 +1,9 @@
 #!/bin/bash
 
-# 1. Forzar versión 3.14 con pyenv
-echo "Configurando Python 3.14..."
-pyenv install 3.14 -s  # El flag -s salta la instalación si ya existe
-pyenv local 3.14
+# 1. Forzar versión 3.14.7 con pyenv
+echo "Configurando Python 3.14.7..."
+pyenv install 3.14.7 -s  # El flag -s salta la instalación si ya existe
+pyenv local 3.14.7
 
 # 2. Crear entorno virtual si no existe
 if [ ! -d ".venv" ]; then
