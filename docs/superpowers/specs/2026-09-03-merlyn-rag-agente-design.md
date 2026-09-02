@@ -7,7 +7,7 @@
 
 Convertir Merlyn en una **herramienta personal sólida**: que las respuestas del
 RAG sean buenas y verificables, y que el agente sea fiable. No es un producto
-multiusuario, no se despliega para terceros y no necesita autenticación.
+multiusuario, no se despliega para terceros y no necesita autenticación por el momento, esto sera otra etapa.
 
 Los dos dolores concretos que motivan el trabajo, en palabras del usuario:
 
@@ -29,8 +29,8 @@ Todo lo demás en este documento existe únicamente para servir a esos dos punto
 
 Se descartan explícitamente para que el plan no derive:
 
-- Autenticación, multiusuario, aislamiento de datos por usuario.
-- Docker, despliegue, separación cliente/servidor, API HTTP propia.
+- Autenticación, multiusuario, aislamiento de datos por usuario, se deja para despues.
+- Docker, despliegue, separación cliente/servidor, API HTTP propia, se deja para despues.
 - Reranking con cross-encoder. Rinde cuando ya hay buena recuperación base;
   hoy no la hay. Se reconsidera cuando la métrica de la sección 8 lo justifique.
 - Implementar el proveedor de búsqueda Tavily.
