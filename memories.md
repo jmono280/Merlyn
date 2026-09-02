@@ -1,0 +1,381 @@
+# Python + Ollama + Streamlit -> Interactuar con modelos de IA locales
+
+Si estás buscando una solución para interactuar directamente con modelos de IA locales con Ollama, Te voy a mostrar una forma facil y eficaz de dar los primeros pasos para tu proyecto.
+
+**Objetivo del Proyecto:**
+
+Una aplicación Streamlit que permite a los usuarios interactuar con modelos de IA locales atendidos por Ollama, con una base construida para el futuro entrenamiento RAG (Recuperación-Generación Aumentada).
+
+**1. Estructura del Proyecto:**
+
+```
+local_ollama_streamlit/
+├── src/
+│   ├── models/                 # Directory for model-specific code
+│   │   ├── models.py           # Class to handle model-specific logic
+│   │   └── query.py            # Class to handle Ollama interactions
+│   ├── services/               # Directory for model-specific code
+│   │   ├── call_enginer.py     # Class to handle model-specific logic
+│   │   └── llm_service.py      # Class to handle Ollama interactions
+│   ├── ui/                     # Directory for model-specific code
+│   │   └── view.py             # Class to handle Ollama interactions
+│   └── utils/                  # Utility functions
+│   │   └── print_in_color.py   # Class to handle Ollama interactions
+│   ├── .env                    # Environment variables
+│   └── config.py               # Environment variables initialization
+├── main.py                     # Main Streamlit application logic
+├── README.md                   # Project description and setup instructions
+└── requirements.txt            # Python dependencies
+```
+
+**2. Explicación:**
+
+- **langchain:** Framework para construir aplicaciones basadas en IA.
+- **streamlit:** Para crear la interfaz de la aplicación.
+- **ollama:** Para obtener los modeles de AI de forma local.
+- **python 3.9+:** Para ejecutar el proyecto.
+
+**3. Requerimientos:**
+
+```markdown
+- Python 3.9+
+- Ollama installed and a model downloaded (ollama pull llama3.2)
+```
+
+## Setup
+
+1.  Clona el repositorio: `git clone <repository_url>`
+2.  Ingresa por linea de comandos dentro del repositorio..
+3.  Install dependencies: `pip install -r requirements.txt`
+
+## Futura actualizacion
+
+- Implementar Autenticación de usuarios.
+- Implementación de chat con historial de conversación para el modelo.
+- Implementacion de RAG. con chroma y postgressql.
+
+
+He modernizado el sistema RAG para que sea compatible con las versiones actuales de LangChain (v0.2/v0.3) y he mejorado la arquitectura general:
+
+
+   1. Dependencias Actualizadas: He actualizado requirements.txt con los nuevos paquetes modulares de LangChain (langchain-ollama, langchain-chroma, langchain-community, etc.) y he
+      cambiado PyPDF2 por pypdf, que es el estándar actual.
+   2. Gestión de Vectores (vectors.py):
+       * Ahora utiliza una instancia persistente de Chroma vinculada correctamente a los embeddings de Ollama.
+       * Se corrigió el método load_retriever que antes intentaba llamarse como método de clase, lo cual causaba errores.
+       * El proceso de filtrado de duplicados es ahora más eficiente al manejar objetos Document de LangChain directamente.
+   3. Carga de Documentos Local (local_rag.py):
+       * He implementado cargadores estándar de LangChain para múltiples tipos de archivos: PDF, TXT, CSV, DOCX, MD y JSON.
+       * El sistema ahora preserva los metadatos correctamente durante la carga.
+   4. Servicio de LLM (llm_service.py):
+       * Migrado de OllamaLLM a ChatOllama para un mejor manejo de conversaciones.
+       * Implementado el uso de LCEL (prompt | model | parser) para una cadena de ejecución más limpia.
+       * Añadido un sistema de prompts basado en roles (System/Human) para mejorar la precisión y el tono de las respuestas.
+   5. Interfaz y Orquestación (main.py):
+       * Se habilitó la generación real de respuestas (estaba comentada).
+       * Se añadió caché de Streamlit (@st.cache_resource) para el gestor de vectores, lo que evita recargar la base de datos en cada interacción.
+       * Se mejoró la pestaña de gestión de documentos para permitir re-indexar y resetear la base de datos desde la interfaz.
+
+
+  El sistema ahora es mucho más robusto, rápido y fácil de mantener con las mejores prácticas actuales de LangChain.
+
+  Cambios realizados:
+
+
+   1. src/utils/local_rag.py:
+       * La función add_documents ahora acepta un parámetro opcional uploaded_files.
+       * Si se proporcionan archivos, se guardan físicamente en el directorio documents.
+       * Se asegura de que el directorio documents exista antes de intentar guardar o leer.
+
+
+   2. src/ui/view.py:
+       * Actualizada la función show_docs_rag para incluir un componente st.file_uploader.
+       * Ahora permite subir múltiples archivos (.pdf, .docx, .txt, .md).
+       * Al hacer clic en "Index Documents", guarda los archivos nuevos y actualiza la base de datos vectorial.
+
+
+   3. main.py:
+       * Se integró la nueva vista de carga de documentos en la pestaña correspondiente.
+       * Se movió el botón "Reset Database" a la barra lateral para una mejor organización.
+
+  Resumen de Mejoras Arquitectónicas:
+
+
+   1. Refactorización de ModelManager (src/models/model.py):
+       * Ahora maneja múltiples proveedores (ollama y huggingface).
+       * Sigue el principio de responsabilidad única, encargándose de listar los modelos disponibles para cada plataforma.
+       * Para Hugging Face, proporciona una lista de modelos recomendados (Gemma, Llama 3, Mistral, etc.) optimizados para la API de inferencia.
+
+
+   2. Evolución de LLMService (src/services/llm_service.py):
+       * Se ha convertido en una clase flexible que puede instanciar el modelo correcto basándose en el proveedor seleccionado.
+       * Utiliza HuggingFaceEndpoint y ChatHuggingFace para una integración nativa con el ecosistema de LangChain.
+
+
+   3. Interfaz de Usuario Dinámica (src/ui/view.py):
+       * Se añadió un selector de proveedor en la barra lateral.
+       * La lista de modelos se actualiza automáticamente según el proveedor elegido.
+       * Para Hugging Face, se permite elegir de una lista predefinida o ingresar manualmente cualquier Repo ID de la comunidad.
+
+
+   4. Gestión de Configuración:
+       * Actualizado src/config.py y src/.env para incluir LLM_PROVIDER y HUGGINGFACE_API_TOKEN.
+       * Añadidas las dependencias necesarias (langchain-huggingface, huggingface_hub) en requirements.txt.
+
+  Nota importante: Para usar Hugging Face, asegúrate de poner tu token en el archivo src/.env:
+   1 HUGGINGFACE_API_TOKEN="tu_token_aqui"
+
+
+  ¿Deseas que te ayude con alguna otra mejora en la estructura o funcionalidad?
+
+   Cambios realizados:
+
+
+   1. Dependencias: Se han añadido torch, transformers y accelerate al archivo requirements.txt. Estas son las librerías base para ejecutar modelos de IA localmente.
+   2. Lógica del Servicio (llm_service.py):
+       * He sustituido la conexión por API (HuggingFaceEndpoint) por una carga local (HuggingFacePipeline).
+       * Detección de Hardware: El código ahora detecta automáticamente si tienes una GPU (CUDA) disponible. Si la tienes, la usará para que las respuestas sean mucho más rápidas. Si
+         no, usará la CPU.
+       * Descarga Automática: La primera vez que elijas un modelo de Hugging Face (ej. google/gemma-2-2b), Merlyn lo descargará automáticamente a tu disco local. Las siguientes veces ya
+         estará disponible instantáneamente.
+
+
+  Consideraciones:
+   * Almacenamiento: Los modelos se guardarán en tu carpeta de usuario (normalmente en ~/.cache/huggingface). Asegúrate de tener espacio en disco (unos 5-10GB por modelo).
+   * RAM: Al ser local, el consumo de RAM de tu PC subirá dependiendo del tamaño del modelo que elijas.
+
+
+  ¿Hay algún modelo específico de Hugging Face que te gustaría probar primero? Si es así, puedes escribir su nombre (Repo ID) directamente en la interfaz de Merlyn.
+
+
+  ✦ He realizado los cambios para usar llama-cpp-python en lugar de Transformers para el proveedor "huggingface":
+
+
+   1. Instalación: He instalado llama-cpp-python y langchain-community.
+   2. requirements.txt: Actualizado con las nuevas dependencias.
+   3. llm_service.py: He reemplazado la lógica de carga. Ahora:
+       * Utiliza LlamaCpp de LangChain.
+       * Busca automáticamente archivos .gguf dentro de la ruta configurada en HF_MODELS_PATH.
+       * Detecta si tienes GPU disponible para acelerar la ejecución (usando n_gpu_layers).
+       * Configura el contexto dinámicamente basándose en tu CHUNK_SIZE.
+
+
+  Nota: Cuando selecciones un modelo de la carpeta hugging_models en la UI, el sistema intentará cargarlo directamente
+  como un archivo GGUF. ¡Ya puedes probar tus modelos locales!
+
+  ✦ He actualizado la interfaz para que muestre la lista de documentos cargados en la base de datos:
+
+
+   1. src/services/vectors.py: He añadido el método get_unique_sources() que recupera los nombres únicos de los archivos almacenados en ChromaDB.
+   2. src/ui/view.py: He modificado show_docs_rag() para que llame a este método y muestre cada documento con un icono de página (📄) en la sección de "Upload New Data To Agent".
+
+
+  Ahora, cuando entres en esa pestaña, verás el número total de fragmentos (chunks) y la lista detallada de los archivos que Merlyn ya conoce.
+
+  ✦ Listo. He implementado la funcionalidad de eliminación manual:
+
+
+   1. Lógica del Servidor: He añadido el método delete_source en ChromaManager para que elimine todos los vectores asociados al nombre del archivo (source) en ChromaDB.
+   2. Interfaz de Usuario: He actualizado la vista para incluir un botón de papelera (🗑️) junto a cada documento. Al pulsarlo, el documento se borra de la base de datos y la página se
+      recarga automáticamente para reflejar el cambio.
+
+
+  Ya puedes gestionar tus documentos uno a uno desde la pestaña "Upload New Data To Agent".
+
+
+  ✦ He completado las mejoras solicitadas para optimizar la carga de documentos:
+
+
+   1. Velocidad (Batching): En src/services/vectors.py, ahora los fragmentos se envían a la base de datos en lotes de 50. Esto evita que Ollama se sobrecargue y mejora
+      significativamente la estabilidad y velocidad del proceso de embeddings.
+   2. Interfaz Clara (Feedback):
+       * He implementado st.status en la pestaña de carga. Ahora verás un registro desplegable que dice exactamente qué está pasando (Leyendo archivo: Merlyn.pdf, Generando
+         fragmentos..., etc.).
+       * He añadido una barra de progreso real (st.progress) que se actualiza conforme se generan los embeddings de cada lote.
+   3. Transparencia: El sistema ahora informa cuántos archivos está procesando y qué fase del proceso (lectura, filtrado o indexación) se está ejecutando en cada momento.
+
+
+  Con estos cambios, la experiencia de alimentar a Merlyn con nueva información es mucho más rápida y visualmente informativa.
+
+
+3 self._current_temperature: float = 0.7
+4 self._max_tokens: int = 512          # Limita longitud para ganar velocidad
+5 self._top_p: float = 0.9             # Estabilidad en la selección
+6 self._stream: bool = True            # Mejora la percepción de velocidad
+7 self._context_size: int = 2048       # Evita sobrecarga de memoria
+8 self._gpu_layers: int = 32           # Si tienes GPU, acelera mucho la respuesta
+
+
+ ¿Cuál es tu objetivo principal?
+  Si lo que buscas es que el modelo empiece a escribir antes, activa stream. Si quieres que termine antes, reduce max_tokens y ajusta el context_size.
+
+
+  ¿Te gustaría que investigue en tu código actual (llm_service.py) cómo están implementadas estas variables para ajustarlas?
+
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ > muestrame como se podria implementar el chat_history si se usa redis para persistir la informacion y cada vez que s einicie el software pueda tener historial de conversacion y poder 
+   borrar el chat. muestrame antes de hacer algo.                                                                                                                                        
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+✦ Para implementar la persistencia del historial con Redis, el flujo cambia de una lista en memoria (st.session_state) a una base de datos externa rápida.
+
+  Aquí tienes la propuesta de arquitectura y código antes de realizar cambios:
+
+
+  1. Requisito previo
+  Necesitarías instalar la librería de Redis: pip install redis.
+
+  2. Estructura de la Implementación
+
+  La idea es usar una Lista en Redis (LPUSH/RPUSH) para almacenar los mensajes como objetos JSON.
+
+
+  A. Clase de Servicio para Redis (src/services/history_service.py)
+  Crearíamos un pequeño servicio para no ensuciar la lógica del LLM:
+
+
+    1 import redis
+    2 import json
+    3
+    4 class ChatHistoryRedis:
+    5     def __init__(self, session_id: str, host='localhost', port=6379):
+    6         self.r = redis.Redis(host=host, port=port, decode_responses=True)
+    7         self.session_key = f"chat:{session_id}"
+    8
+    9     def add_message(self, role: str, content: str):
+   10         message = json.dumps({"role": role, "content": content})
+   11         self.r.rpush(self.session_key, message)
+   12
+   13     def get_history(self):
+   14         # Recupera todos los mensajes de la lista
+   15         messages = self.r.lrange(self.session_key, 0, -1)
+   16         return [json.loads(m) for m in messages]
+   17
+   18     def clear_history(self):
+   19         self.r.delete(self.session_key)
+
+
+  B. Integración en main.py (Streamlit)
+  En el inicio de tu aplicación, cargarías los mensajes desde Redis en lugar de inicializar una lista vacía:
+
+
+    1 # main.py
+    2 from src.services.history_service import ChatHistoryRedis
+    3
+    4 # Usamos un ID de sesión (puede ser fijo o por usuario)
+    5 history_db = ChatHistoryRedis(session_id="user_01")
+    6
+    7 # 1. CARGAR AL INICIO
+    8 if "messages" not in st.session_state:
+    9     st.session_state.messages = history_db.get_history()
+   10
+   11 # 2. CUANDO EL USUARIO ENVÍA UN MENSAJE
+   12 if prompt := st.chat_input():
+   13     st.session_state.messages.append({"role": "user", "content": prompt})
+   14     history_db.add_message("user", prompt) # Persistir en Redis
+   15
+   16     # ... obtener respuesta del LLM ...
+   17
+   18     st.session_state.messages.append({"role": "assistant", "content": response})
+   19     history_db.add_message("assistant", response) # Persistir en Redis
+   20
+   21 # 3. BOTÓN PARA BORRAR EL CHAT
+   22 if st.sidebar.button("Limpiar Historial"):
+   23     history_db.clear_history()
+   24     st.session_state.messages = []
+  Ventajas de este enfoque:
+   1. Persistencia: Si cierras la aplicación o se cae el servidor, el chat sigue ahí.
+   2. Velocidad: Redis trabaja en RAM, por lo que la latencia es casi nula (ideal para no retrasar la respuesta del modelo).
+   3. Escalabilidad: Si en el futuro tienes múltiples usuarios, solo necesitas cambiar el session_id.
+
+
+    ✦ He completado la implementación de la persistencia del historial utilizando SQLite3.
+
+
+  Cambios realizados:
+   1. Nuevo Servicio (src/services/history_db.py): He creado la clase HistoryManager que gestiona una base de datos SQLite (chat_history.db) para almacenar los mensajes de forma
+      permanente.
+   2. Utilidades (src/utils/local_rag.py): He actualizado la función on_message para que acepte el gestor de historial y guarde cada interacción (usuario y asistente) en la base de
+      datos.
+   3. Flujo Principal (main.py):
+       * Al iniciar la aplicación, el historial se carga automáticamente desde SQLite a la sesión de Streamlit.
+       * Se utiliza @st.cache_resource para mantener una única conexión a la base de datos.
+       * El botón "Limpiar chat" ahora también vacía la base de datos SQLite, permitiendo un reinicio completo.
+
+
+  Ahora, aunque cierres y abras la aplicación, el historial de tus conversaciones se mantendrá intacto hasta que decidas borrarlo manualmente.
+
+# Plan: Implementación de descarga de modelos y gestión de estado de carga
+
+Este plan describe los cambios necesarios para añadir un botón de descarga de modelos de memoria y deshabilitar el botón de carga cuando un modelo ya está activo en la interfaz de Streamlit.
+
+## Objetivos
+1. Permitir al usuario liberar memoria (RAM/VRAM) descargando el modelo actual.
+2. Mejorar la UX deshabilitando el botón de carga cuando no es necesario (modelo ya cargado).
+3. Asegurar que la liberación de memoria sea efectiva mediante `gc.collect()` y `torch.cuda.empty_cache()`.
+
+## Cambios Propuestos
+
+### 1. `src/services/llm_service.py`
+- Almacenar `model_name` en la instancia de `LLMService` para poder identificar qué modelo está cargado.
+
+### 2. `src/ui/view.py`
+- Actualizar `show_model_selection` para aceptar parámetros que indiquen si hay un modelo cargado y cuál es.
+- Usar el parámetro `disabled` en `st.button` para el botón de carga.
+- Añadir un nuevo botón "Descargar Modelo de Memoria" que se visualice solo si hay un modelo cargado.
+
+### 3. `main.py`
+- Pasar el estado actual del modelo a la vista.
+- Implementar la lógica de descarga: poner `st.session_state.llm_service` a `None` y forzar la limpieza de memoria.
+
+## Pasos de Implementación
+
+1. **Modificar `src/services/llm_service.py`**:
+    - Añadir `self.model_name = model_name` en el `__init__`.
+
+2. **Modificar `src/ui/view.py`**:
+    - Cambiar la firma de `show_model_selection(self, is_model_loaded: bool = False, loaded_model_name: str = None)`.
+    - Lógica de deshabilitación: `load_disabled = is_model_loaded and (selected_model == loaded_model_name)`.
+    - Retornar un diccionario con los estados de ambos botones.
+
+3. **Modificar `main.py`**:
+    - Capturar las acciones de la vista.
+    - Implementar el bloque para `actions["unload"]`.
+
+## Verificación
+1. Iniciar la aplicación.
+2. Seleccionar un modelo y cargarlo.
+3. Verificar que el botón "Cargar Modelo" se deshabilita para ese modelo.
+4. Pulsar "Descargar Modelo" y verificar que la advertencia de "Modelo no cargado" reaparece y el botón de carga se habilita de nuevo.
+5. (Opcional) Monitorear el consumo de RAM/VRAM durante la descarga.
+
+
+     Ideas para implementar mañana 18_03_2026
+    -   Implementar redis para el manejo del historial del chat o revisar si se hace mejor con chroma db para no tener mas manejadores. (OK-sqlite3)
+    -   Agregar funcion que permita por medio del flag(true, false) resumir los ultimos 10 mensajes del chat y borrarlos del redis y el chat history y guardar el resumen, siempre mantener el resumen cpn fecha y hora de realizado.-> Ya se maneja la fecha y el timepo, falta el resto.
+    -   Se activara por medio de un flag(true, false).
+
+    Comandos de lanzamiento para probar
+
+cd /home/gutidev/Documents/Dev/Merlyn_2.0.1
+
+# 1. Recrear entorno con una versión compatible (recomendado: 3.10/3.11)
+python3.11 -m venv venv        # o el intérprete 3.10 que tengas
+source venv/bin/activate
+pip install -r requirements.txt
+pip install chainlit            # falta en requirements.txt
+
+# 2. Traer los modelos de Ollama que espera .env (o edítalo para usar qwen2.5-coder:7b)
+ollama pull llama3.2
+ollama pull nomic-embed-text-v2-moe
+
+# 3a. Probar la app Streamlit (la más completa/mantenida por el Readme)
+streamlit run main.py
+
+# 3b. Probar la app Chainlit
+chainlit run app.py -w
+
+# 3c. Probar la app NiceGUI
+python nicegui_app.py
+
+# 4. Smoke test de la capa RAG/Chroma sin levantar UI
+python -m src.test.test_chroma

@@ -1,0 +1,163 @@
+import os
+import src.config as cfg
+import streamlit as st
+from src.models.model import ModelManager
+from src.models.query import Query
+from typing import List, Dict, Optional
+from src.utils.local_rag import add_documents
+from src.services.vectors import ChromaManager
+
+
+
+class View:
+    """Clase que maneja la interfaz de usuario y maneja el modelo seleccionado"""
+
+    def __init__(self, model_manager: ModelManager) -> list:
+        self._model_manager = model_manager
+        self._current_model_name: str = None
+        self._current_temperature: float = None
+        self._max_history: int = None
+        self._context_size: float = None
+        self._current_provider: str = cfg.LLM_PROVIDER
+
+    def show_model_selection(self, is_model_loaded: bool = False, loaded_model_name: str = None) -> dict:
+        """Muestra los controles de configuración del modelo (sin expander — se llama desde dentro de uno)."""
+        _providers = ["ollama", "huggingface", "openrouter"]
+        _provider_index = _providers.index(self._current_provider) if self._current_provider in _providers else 0
+        self._current_provider = st.radio(
+            "Proveedor:",
+            options=_providers,
+            index=_provider_index,
+            horizontal=True,
+        )
+
+        available_models = self._model_manager.get_available_models(self._current_provider)
+
+        if self._current_provider == "ollama":
+            selected_model = st.selectbox(
+                "Modelo (Ollama):",
+                options=available_models,
+                key="selected_model_ollama",
+            )
+        elif self._current_provider == "huggingface":
+            selected_model = st.selectbox(
+                "Modelo (HuggingFace):",
+                options=available_models,
+                key="selected_model_hf_list",
+            )
+        else:
+            selected_model = st.selectbox(
+                "Modelo (OpenRouter):",
+                options=available_models,
+                key="selected_model_openrouter",
+            )
+            custom_model = st.text_input(
+                "...o escribe un Model ID personalizado:",
+                key="openrouter_custom",
+                placeholder="ej. openai/gpt-4o",
+            )
+            if custom_model:
+                selected_model = custom_model
+
+        params = st.text_input("Temperatura:", value=str(cfg.DEFAULT_TEMPERATURE))
+        MAX_HISTORY = st.number_input(
+            "Max History", min_value=1, max_value=10, value=cfg.DEFAULT_MAX_HISTORY, step=1
+        )
+        CONTEXT_SIZE = st.number_input(
+            "Context Size",
+            min_value=1024,
+            max_value=16384,
+            value=cfg.DEFAULT_CONTEXT_SIZE,
+            step=1024,
+        )
+
+        load_disabled = is_model_loaded and (selected_model == loaded_model_name)
+        load_button = st.button("🚀 Cargar Modelo", use_container_width=True, disabled=load_disabled)
+
+        unload_button = False
+        if is_model_loaded:
+            unload_button = st.button(
+                "📥 Descargar Modelo",
+                use_container_width=True,
+                type="primary",
+            )
+
+        if selected_model:
+            self._current_model_name = selected_model
+            self._current_temperature = float(params)
+            self._max_history = int(MAX_HISTORY)
+            self._context_size = float(CONTEXT_SIZE)
+
+        return {"load": load_button, "unload": unload_button}
+
+    def show_docs_rag(self, num_docs: int, chroma: ChromaManager = None) -> None:
+        """Muestra la lista de documentos y permite subir nuevos o eliminar existentes"""
+        st.title("📁 Upload New Data To Agent")
+
+        if chroma is None:
+            chroma = ChromaManager()
+        sources = chroma.get_unique_sources()
+
+        st.write(f"**Total chunks in database:** {num_docs}")
+        
+        if sources:
+            st.write("### Documents currently in database:")
+            for source in sources:
+                col1, col2 = st.columns([0.8, 0.2])
+                with col1:
+                    st.markdown(f"- 📄 {source}")
+                with col2:
+                    if st.button("🗑️", key=f"del_{source}"):
+                        if chroma.delete_source(source):
+                            st.success(f"Eliminado: {source}")
+                            st.rerun()
+                        else:
+                            st.error(f"Error al eliminar {source}")
+        else:
+            st.info("No documents found in database.")
+
+        st.markdown("---")
+        
+        uploaded_files = st.file_uploader(
+            "Selecciona archivos para añadir a la base de conocimientos",
+            type=["pdf", "docx", "txt", "md"],
+            accept_multiple_files=True
+        )
+        
+        if st.button("Index Documents"):
+            status_container = st.status("Iniciando procesamiento...", expanded=True)
+            progress_bar = st.progress(0)
+            
+            def update_ui(message, progress):
+                status_container.write(message)
+                progress_bar.progress(progress)
+
+            try:
+                if uploaded_files:
+                    add_documents(chroma=chroma, uploaded_files=uploaded_files, progress_callback=update_ui)
+                else:
+                    add_documents(chroma=chroma, progress_callback=update_ui)
+                
+                status_container.update(label="¡Indexación completada!", state="complete", expanded=False)
+                st.success("Base de conocimientos actualizada correctamente.")
+                st.rerun()
+            except Exception as e:
+                status_container.update(label="Error en el procesamiento", state="error")
+                st.error(f"Se produjo un error: {e}")
+            
+
+
+def QueryChatForm():
+    """Muestra el formulario de consulta"""
+    # Crea un input chat
+    query_text = st.chat_input(
+        "Ingrese su pregunta:",
+        accept_file="multiple",
+        file_type=["pdf", "docx", "txt", "md"],
+        key="query_input",
+        
+    )
+
+    if query_text:
+        query = Query(query_text=query_text)
+        return query

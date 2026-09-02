@@ -1,0 +1,102 @@
+import subprocess
+import src.config as cfg
+import os
+
+class ModelManager:
+    """Gestor de modelos para el sistema"""
+
+    def __init__(self, provider=None):
+        """Inicializa el gestor de modelos con una lista vacía."""
+        self.models = []
+        self.provider = provider or cfg.LLM_PROVIDER
+
+    def get_available_models(self, provider=None) -> list:
+        current_provider = provider or self.provider
+
+        if current_provider == "ollama":
+            return self._get_ollama_models()
+        elif current_provider == "huggingface":
+            return self._get_hf_models()
+        elif current_provider == "openrouter":
+            return self._get_openrouter_models()
+        else:
+            return []
+
+    def _get_ollama_models(self) -> list:
+        try:
+            cmd_output = subprocess.check_output(["ollama", "list"], text=True)
+            self.models = [
+                line.split()[0]
+                for line in cmd_output.strip().split("\n")
+                if "Available" not in line and "NAME" not in line.upper()
+            ]
+            return self.models
+        except (subprocess.CalledProcessError, FileNotFoundError):
+            return []
+
+    def _get_hf_models(self) -> list:
+        """Escanea la ruta configurada para encontrar modelos locales."""
+        self.models = []
+        base_path = cfg.HF_MODELS_PATH
+        print(f"Escaneando modelos en Hugging Face local path: {base_path}")
+
+        if not os.path.exists(base_path):
+            print(f"Warning: HF_MODELS_PATH does not exist: {base_path}")
+            return []
+
+        # Escanear buscando archivos de modelo
+        for root, dirs, files in os.walk(base_path):
+            for file in files:
+                if file.endswith((".safetensors", ".bin", ".gguf")):
+                    # Si el archivo está directamente en base_path, usar el nombre del archivo
+                    if root == base_path:
+                        if file not in self.models:
+                            self.models.append(file)
+                    else:
+                        # Si está en una subcarpeta, usar la ruta relativa
+                        relative_path = os.path.relpath(root, base_path)
+                        if relative_path not in self.models:
+                            self.models.append(relative_path)
+
+        print(f"Modelos encontrados en {base_path}:")
+        for model in self.models:
+            print(f"  - {model}")
+
+        return self.models
+
+    def _get_openrouter_models(self) -> list:
+        return cfg.OPENROUTER_MODELS
+
+    def check_available_models(self) -> bool:
+        return len(self.models) > 0
+
+    def display_models(self, flag: bool):
+        """Muestra los modelos disponibles en un formato claro."""
+        if flag:
+            if not self.models:
+                self.get_available_models()
+
+            if not self.models:
+                print(f"No se pudieron encontrar modelos disponibles para {self.provider}.")
+                return
+
+            print(f"\n🔍 Modelos de IA disponibles en {self.provider}:")
+            print("----------------------------------------")
+
+            for idx, model in enumerate(sorted(self.models), 1):
+                print(f"{idx}. {model}")
+
+            print("\nTotal de modelos disponibles:", len(self.models))
+
+
+if __name__ == "__main__":
+    manager = ModelManager()
+    
+    print("--- Ollama ---")
+    ollama_models = manager.get_available_models("ollama")
+    manager.display_models(True)
+    
+    print("\n--- Hugging Face ---")
+    hf_models = manager.get_available_models("huggingface")
+    manager.display_models(True)
+

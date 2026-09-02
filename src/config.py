@@ -1,0 +1,67 @@
+import os
+from dotenv import load_dotenv
+from pathlib import Path
+
+# Cargar .env desde la misma carpeta que este archivo
+env_path = Path(__file__).parent / ".env"
+load_dotenv(dotenv_path=env_path)
+
+OLLAMA_API_URL = os.getenv("OLLAMA_API_URL")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL")
+MODEL = os.getenv("OLLAMA_MODEL")
+IA_NAME = os.getenv("IA_NAME")
+SYSTEM_PROMPT = os.getenv("SYSTEM_PROMPT")
+MODEL_EMBEDDINGS = os.getenv("MODEL_EMBEDDINGS")
+
+# Nuevas configuraciones
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "ollama")
+HUGGINGFACE_API_TOKEN = os.getenv("HUGGINGFACE_API_TOKEN")
+#HF_MODELS_PATH = Path(__file__).parent.parent / os.getenv("HF_MODELS_PATH", "hugging_models")
+HF_MODELS_PATH = os.getenv("HF_MODELS_PATH", "hugging_models")
+
+CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", 1000))
+CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", 200))
+
+# RAG — recuperación de contexto
+RAG_N_RESULTS       = int(os.getenv("RAG_N_RESULTS", 5))
+RAG_SCORE_THRESHOLD = float(os.getenv("RAG_SCORE_THRESHOLD", 0.1))
+RAG_BATCH_SIZE      = int(os.getenv("RAG_BATCH_SIZE", 50))
+
+# LlamaCpp — modelos HuggingFace locales (.gguf)
+LLAMACPP_MAX_TOKENS     = int(os.getenv("LLAMACPP_MAX_TOKENS", 1024))
+LLAMACPP_N_CTX          = int(os.getenv("LLAMACPP_N_CTX", 2048))
+LLAMACPP_MAX_NEW_TOKENS = int(os.getenv("LLAMACPP_MAX_NEW_TOKENS", 256))
+LLAMACPP_NUM_BATCH      = int(os.getenv("LLAMACPP_NUM_BATCH", 4))
+LLAMACPP_N_GPU_LAYERS   = int(os.getenv("LLAMACPP_N_GPU_LAYERS", 35))
+
+# UI — valores por defecto del sidebar
+DEFAULT_TEMPERATURE  = float(os.getenv("DEFAULT_TEMPERATURE", 0.8))
+DEFAULT_MAX_HISTORY  = int(os.getenv("DEFAULT_MAX_HISTORY", 2))
+DEFAULT_CONTEXT_SIZE = int(os.getenv("DEFAULT_CONTEXT_SIZE", 8192))
+
+# OpenRouter
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+OPENROUTER_MODELS = [
+    "google/gemma-4-31b-it:free",
+    "meta-llama/llama-3.3-70b-instruct:free",
+    "deepseek/deepseek-chat-v3-0324:free",
+    "mistralai/mistral-7b-instruct:free",
+    "openai/gpt-4o-mini",
+    "google/gemini-2.0-flash",
+    "anthropic/claude-3.5-haiku",
+]
+
+# OpenAI directo (distinto del acceso a OpenRouter vía ChatOpenAI)
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+
+# Agente (LangGraph)
+AGENT_MAX_ITERATIONS   = int(os.getenv("AGENT_MAX_ITERATIONS", 10))
+AGENT_TOOL_TIMEOUT     = int(os.getenv("AGENT_TOOL_TIMEOUT", 30))       # por-tool, segundos
+AGENT_RUN_TIMEOUT      = int(os.getenv("AGENT_RUN_TIMEOUT", 120))       # pared completa, segundos
+AGENT_MAX_OUTPUT_CHARS = int(os.getenv("AGENT_MAX_OUTPUT_CHARS", 8000))
+WEB_SEARCH_PROVIDER    = os.getenv("WEB_SEARCH_PROVIDER", "ddgs")       # ddgs | tavily
+TAVILY_API_KEY         = os.getenv("TAVILY_API_KEY", "")
+# python_subprocess | disabled — desactivado por defecto, opt-in real (ver Readme/riesgos)
+AGENT_CODE_TOOL_MODE   = os.getenv("AGENT_CODE_TOOL_MODE", "disabled")
+AGENT_CODE_REQUIRE_CONFIRM = os.getenv("AGENT_CODE_REQUIRE_CONFIRM", "true").lower() == "true"
