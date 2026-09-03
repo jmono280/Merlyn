@@ -25,6 +25,39 @@ Todo lo demás en este documento existe únicamente para servir a esos dos punto
 | Corpus | Dos: notas/documentos personales **y** código/repos |
 | Enfoque | Reparar recuperación y agente donde están rotos, sin reescribir la capa |
 
+## 2b. Cambio de alcance — 2026-09-03, decidido por el usuario durante la ejecucion
+
+**Las Tasks 7 y 8 (fusion por rango RRF + indice lexico BM25) se retiran del alcance.**
+
+Motivo, con datos medidos y no supuestos: el instrumento de evaluacion da
+**MRR = 1.0000 en el corpus `codigo`** con busqueda densa sola — las 8 preguntas,
+incluidas las 4 de identificador exacto (`obtener_si_vigente`, `CacheExpirable`,
+`aplicar_descuento_por_volumen`, `calcular_total_con_iva`), salen en primera
+posicion. La justificacion original de la hibrida era que la densa falla con
+identificadores exactos y BM25 los rescata. En este corpus, no falla.
+
+Limitacion que se asume conscientemente: el corpus de evaluacion son 10 ficheros
+de codigo con nombres deliberadamente distintos, construidos para que no hubiera
+ambiguedad. Un repositorio real tiene cientos de ficheros con funciones de nombre
+parecido, que es donde la busqueda densa se degrada y la lexica gana. **El
+instrumento no representa ese caso.** La decision de retirar la hibrida se toma
+sabiendolo, prefiriendo no construir complejidad que no se puede validar.
+
+Si en el uso real la recuperacion sobre codigo resulta pobre, la via de vuelta
+esta abierta y documentada: endurecer el corpus de evaluacion con identificadores
+parecidos entre ficheros, confirmar que el MRR de `codigo` baja de 1.0, y
+entonces implementar la hibrida con una metrica capaz de demostrar que aporta.
+
+Queda sin efecto en consecuencia:
+- La restriccion global sobre `BM25Retriever` / `EnsembleRetriever` (§ constraints).
+- El §6.2 (fusion por rango) y el §6.3 (indice lexico) completos.
+- Las claves `peso_denso` y `peso_lexico` de `CORPORA` (§5), sin consumidor.
+- La dependencia `rank_bm25`.
+
+El §6.4 (retirar el fallback silencioso) y el §6.5 (visibilidad y citas) **siguen
+en pie y sin cambios**: son independientes de la hibrida y son los que atacan
+directamente la queja de calidad que motivo el proyecto.
+
 ## 3. Fuera de alcance
 
 Se descartan explícitamente para que el plan no derive:
