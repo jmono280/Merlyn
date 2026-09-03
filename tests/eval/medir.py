@@ -6,17 +6,55 @@ import warnings
 
 warnings.filterwarnings("ignore")
 
+from src.services.retrieval import Recuperador  # noqa: E402
 from tests.eval.arnes import indexar_corpus_de_prueba, metricas  # noqa: E402
 
 
 def construir_recuperador_actual(managers):
-    """Replica exactamente la ruta de recuperacion de hoy.
+    """Adaptador de `src.services.retrieval.Recuperador` al contrato
+    (pregunta, corpus, k) -> [fuentes] que espera `metricas()`.
+
+    Ruta PRIMARIA de medicion desde la Task 9 (Ruling L): pasa por el
+    `Recuperador` real de produccion, no por una reimplementacion de su
+    logica. Antes de la Task 9 esta funcion reimplementaba la recuperacion
+    a mano (ver `construir_recuperador_baseline_historico` mas abajo); esa
+    reimplementacion era fiel a produccion hasta la Task 6 inclusive, pero
+    diverfio en la Task 9 cuando se retiro el fallback silencioso del
+    umbral en `Recuperador.recuperar()` sin tocar la copia de aqui. El
+    resultado era un instrumento que seguia certificando el comportamiento
+    ANTERIOR mientras produccion ya habia cambiado -- exactamente el tipo
+    de defecto que este instrumento existe para impedir en el sistema bajo
+    prueba. Se devuelve una lista vacia de fuentes cuando el
+    `RetrievalResult` viene vacio (sin relevancia o degradado): no hay
+    fallback que reponer aqui, el vacio es la respuesta honesta.
+    """
+    recuperador = Recuperador(managers)
+
+    def recuperar(pregunta, corpus, k):
+        resultado = recuperador.recuperar(pregunta, corpus, k=k)
+        return [h.source for h in resultado.hits]
+
+    return recuperar
+
+
+def construir_recuperador_baseline_historico(managers):
+    """Replica manual de la logica de recuperacion PRE-Task 9, fallback de
+    umbral incluido. NO es la ruta primaria de medicion.
+
+    Escrita en la Task 3 para reproducir el sistema anterior a cualquier
+    cambio de este plan. Fue equivalente a produccion hasta la Task 6
+    inclusive (mismo camino denso, mismo umbral, mismo fallback), por lo
+    que los numeros historicos medidos con ella (MRR@5 = 0.9167 en el
+    baseline, 0.9222 tras el troceado por corpus -- ver
+    docs/superpowers/evals/) siguen siendo validos y comparables entre si.
+    Se conserva bajo este nombre explicito solo para poder reproducir esa
+    linea base historica bajo demanda; usar `construir_recuperador_actual`
+    para medir el comportamiento real de la aplicacion.
 
     ChromaManager.get_context_from_query() devuelve un str con los textos
     pegados y TIRA los metadatos, asi que no se puede medir a traves de el.
-    Se llama al mismo similarity_search_with_relevance_scores subyacente y se
-    leen las fuentes ANTES de que el join las descarte. Se replica tambien el
-    fallback actual, para que el baseline mida el comportamiento real.
+    Se llama al mismo similarity_search_with_relevance_scores subyacente y
+    se leen las fuentes ANTES de que el join las descarte.
     """
     import src.config as cfg
 
@@ -24,7 +62,7 @@ def construir_recuperador_actual(managers):
         vs = managers[corpus].vectorstore
         resultados = vs.similarity_search_with_relevance_scores(pregunta, k=k)
         relevantes = [d for d, s in resultados if s > cfg.RAG_SCORE_THRESHOLD]
-        if not relevantes and resultados:          # el fallback silencioso actual
+        if not relevantes and resultados:          # el fallback silencioso historico (retirado en Task 9)
             relevantes = [d for d, _ in resultados]
         return [d.metadata.get("source", "?") for d in relevantes]
 

@@ -28,22 +28,33 @@ from tests.eval.medir import _desglose_por_corpus  # noqa: E402
 # Rejilla sobre el rango de scores medido (-0.0003..0.39). Incluye 0.1 (el
 # valor heredado, arbitrario) para poder mostrar explicitamente la caida al
 # retirar el fallback, antes de que la calibracion la recupere.
-CANDIDATOS = [-0.05, -0.02, 0.0, 0.02, 0.05, 0.08, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.39]
+CANDIDATOS = [-0.05, -0.02, 0.0, 0.02, 0.05, 0.06, 0.08, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.39]
 
 
 def _recuperador_para(managers, umbral):
     """Adaptador al contrato (pregunta, corpus, k) -> [fuentes] que espera
     `metricas()`, pasando por el `Recuperador` real -- no una reimplementacion
     del filtro.
+
+    Devuelve tambien un contador mutable `vacios` que cuenta cuantas de las
+    llamadas devolvieron un `RetrievalResult` sin hits. No es lo mismo que
+    "rango None" en `metricas()`: una pregunta puede tener rango None porque
+    el recuperador SI devolvio resultados pero ninguno era la fuente
+    esperada. `vacios` cuenta especificamente las respuestas honestas de "no
+    encontre nada relevante" (o degradadas y sin nada), que es el efecto
+    directo de subir el umbral que esta tarea existe para calibrar.
     """
     cfg.RAG_SCORE_THRESHOLD = umbral
     recuperador = Recuperador(managers)
+    vacios = {"n": 0}
 
     def recuperar(pregunta, corpus, k):
         resultado = recuperador.recuperar(pregunta, corpus, k=k)
+        if not resultado.hits:
+            vacios["n"] += 1
         return [h.source for h in resultado.hits]
 
-    return recuperar
+    return recuperar, vacios
 
 
 def main():
@@ -51,25 +62,30 @@ def main():
     umbral_original = cfg.RAG_SCORE_THRESHOLD
     filas = []
     detalle_por_umbral = {}
+    n_preguntas = None
     try:
-        print(f"{'umbral':>8}  {'MRR@5':>8}  {'recall@1':>9}  {'recall@5':>9}")
+        print(f"{'umbral':>8}  {'MRR@5':>8}  {'recall@1':>9}  {'recall@5':>9}  {'vacios':>8}")
         for umbral in CANDIDATOS:
-            resumen, detalle = metricas(_recuperador_para(managers, umbral), k=5)
-            filas.append((umbral, resumen))
+            recuperar, vacios = _recuperador_para(managers, umbral)
+            resumen, detalle = metricas(recuperar, k=5)
+            n_preguntas = len(detalle)
+            filas.append((umbral, resumen, vacios["n"]))
             detalle_por_umbral[umbral] = detalle
             print(
                 f"{umbral:>+8.3f}  {resumen['mrr']:>8.4f}  "
-                f"{resumen['recall_1']:>8.2%}  {resumen['recall_k']:>8.2%}"
+                f"{resumen['recall_1']:>8.2%}  {resumen['recall_k']:>8.2%}  "
+                f"{vacios['n']:>5d}/{n_preguntas}"
             )
 
         # Mejor MRR@5; en empate, el umbral mas alto (tupla compara mrr y
         # luego umbral, y max() se queda con la ultima aparicion del maximo
         # en caso de empate exacto porque recorre en orden creciente).
-        mejor_umbral, mejor_resumen = max(filas, key=lambda f: (round(f[1]["mrr"], 6), f[0]))
+        mejor_umbral, mejor_resumen, mejor_vacios = max(filas, key=lambda f: (round(f[1]["mrr"], 6), f[0]))
 
         print()
         print(f"Elegido: umbral={mejor_umbral:+.3f}  MRR@5={mejor_resumen['mrr']:.4f}  "
-              f"recall@1={mejor_resumen['recall_1']:.2%}  recall@5={mejor_resumen['recall_k']:.2%}")
+              f"recall@1={mejor_resumen['recall_1']:.2%}  recall@5={mejor_resumen['recall_k']:.2%}  "
+              f"vacios={mejor_vacios}/{n_preguntas}")
         print()
         print("Desglose por corpus con el umbral elegido:")
         for corpus, m in _desglose_por_corpus(detalle_por_umbral[mejor_umbral]).items():
