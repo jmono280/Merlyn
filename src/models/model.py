@@ -10,11 +10,22 @@ class ModelManager:
         self.models = []
         self.provider = provider or cfg.LLM_PROVIDER
 
-    def get_available_models(self, provider=None) -> list:
+    def get_available_models(self, provider=None, solo_con_tools=False) -> list:
+        """Modelos disponibles para el proveedor dado.
+
+        solo_con_tools: si True, filtra los que no declaran la capacidad
+        'tools' de Ollama. Solo aplica al proveedor ollama; para los demas
+        no hay forma de consultarlo y se devuelve la lista intacta.
+        """
         current_provider = provider or self.provider
 
         if current_provider == "ollama":
-            return self._get_ollama_models()
+            modelos = self._get_ollama_models()
+            if solo_con_tools:
+                from src.models.capacidades import filtrar_por_tools
+                modelos = filtrar_por_tools(modelos)
+                self.models = modelos
+            return modelos
         elif current_provider == "huggingface":
             return self._get_hf_models()
         elif current_provider == "openrouter":
