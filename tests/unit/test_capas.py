@@ -1,5 +1,6 @@
 """La capa de servicios no puede depender de la UI."""
 import ast
+import inspect
 import sys
 from pathlib import Path
 
@@ -54,7 +55,88 @@ def test_el_smoke_test_de_chroma_fue_sustituido_por_el_arnes():
     assert (RAIZ / "tests" / "eval" / "arnes.py").exists()
 
 
+def test_vectors_ya_no_expone_los_metodos_retirados_en_task_10():
+    """get_context_from_query tiraba fuente/pagina/score (sustituido por
+    Recuperador + assemble_context); load_retriever usaba
+    search_type='similarity_score_threshold', roto con los embeddings de
+    Ollama sin normalizar. Ninguno de los dos debe seguir en ChromaManager."""
+    from src.services.vectors import ChromaManager
+    assert not hasattr(ChromaManager, "get_context_from_query")
+    assert not hasattr(ChromaManager, "load_retriever")
+
+
+def test_ingest_add_documents_ya_no_acepta_el_parametro_chroma_muerto():
+    """El parametro `chroma` de ingest.add_documents se aceptaba pero nunca
+    se leia: cada corpus construye su propio ChromaManager internamente
+    (ver src.config.CORPORA). Mantenerlo en la firma sugeria falsamente
+    que enrutaba la indexacion."""
+    from src.services.ingest import add_documents
+    parametros = inspect.signature(add_documents).parameters
+    assert "chroma" not in parametros
+
+
 def test_nicegui_retirado():
     assert not (RAIZ / "nicegui_app.py").exists()
     assert not (RAIZ / "src" / "ui" / "theme.py").exists()
     assert "nicegui" not in (RAIZ / "requirements.txt").read_text()
+
+
+def test_medir_usa_recuperador_real(monkeypatch):
+    """El instrumento primario de evaluacion (tests/eval/medir.py) debe
+    pasar por src.services.retrieval.Recuperador, no por una
+    reimplementacion propia de la logica de recuperacion.
+
+    Este instrumento fue encontrado divergiendo de produccion cuatro veces
+    en este proyecto -- la ultima vez en la Task 9 (Ruling L), cuando
+    retiro el fallback silencioso del umbral en `Recuperador` pero la
+    copia manual en `medir.py` se quedo midiendo el comportamiento
+    anterior. Sin un test que lo fije, nada impide que un refactor futuro
+    vuelva a divergir en silencio. Se sustituye `Recuperador` por un
+    centinela (en vez de mockear metodos internos) para comprobar
+    exactamente el contrato que le importa a este test: que
+    `construir_recuperador_actual` instancia la clase real con los
+    managers recibidos y le delega la llamada."""
+    from tests.eval import medir
+
+    llamadas = {}
+
+    class _RecuperadorCentinela:
+        def __init__(self, managers):
+            llamadas["managers"] = managers
+
+        def recuperar(self, pregunta, corpus, k=None):
+            llamadas["recuperar"] = (pregunta, corpus, k)
+            from src.services.retrieval import RetrievalResult
+            return RetrievalResult(hits=[], empty_reason="centinela de prueba")
+
+    monkeypatch.setattr(medir, "Recuperador", _RecuperadorCentinela)
+
+    managers_de_prueba = {"notas": object()}
+    recuperar = medir.construir_recuperador_actual(managers_de_prueba)
+    recuperar("una pregunta", "notas", 5)
+
+    assert llamadas.get("managers") is managers_de_prueba, (
+        "construir_recuperador_actual no instancio Recuperador(managers) con "
+        "los managers recibidos"
+    )
+    assert llamadas.get("recuperar") == ("una pregunta", "notas", 5), (
+        "construir_recuperador_actual no delego la llamada en "
+        "Recuperador.recuperar()"
+    )
+
+
+def test_main_de_medir_no_usa_la_replica_historica():
+    """El cuerpo de main() (la ruta que se ejecuta por defecto con
+    `.venv/bin/python -m tests.eval.medir`) no debe nombrar la replica
+    historica -- solo la ruta primaria (Recuperador real). La replica se
+    conserva bajo `construir_recuperador_baseline_historico` para
+    reproducir la linea base bajo demanda (`--baseline-historico`, ver
+    `medir._constructor_segun_argv`), pero main() delega esa eleccion en
+    esa funcion en vez de nombrar la replica directamente, para que este
+    test pueda seguir garantizando que el comportamiento por defecto es
+    siempre el camino real."""
+    from tests.eval import medir
+
+    fuente_main = inspect.getsource(medir.main)
+    assert "construir_recuperador_baseline_historico" not in fuente_main
+    assert "construir_recuperador_actual" in fuente_main or "_constructor_segun_argv" in fuente_main

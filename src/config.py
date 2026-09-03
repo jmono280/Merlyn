@@ -24,7 +24,13 @@ CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", 200))
 
 # RAG — recuperación de contexto
 RAG_N_RESULTS       = int(os.getenv("RAG_N_RESULTS", 5))
-RAG_SCORE_THRESHOLD = float(os.getenv("RAG_SCORE_THRESHOLD", 0.1))
+# 0.03 calibrado contra el set dorado (Ruling M, ver
+# docs/superpowers/evals/2026-09-03-fallback-retirado.md); el default de
+# aqui debe quedar en el valor calibrado -- src/.env esta gitignored, asi
+# que un clon nuevo, un CI o un contenedor sin ese fichero deben arrancar
+# ya calibrados, no en el 0.1 heredado y nunca elegido contra la escala
+# real de estos embeddings.
+RAG_SCORE_THRESHOLD = float(os.getenv("RAG_SCORE_THRESHOLD", 0.03))
 RAG_BATCH_SIZE      = int(os.getenv("RAG_BATCH_SIZE", 50))
 
 # LlamaCpp — modelos HuggingFace locales (.gguf)

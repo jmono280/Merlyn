@@ -1,7 +1,10 @@
 """Ejecuta la evaluacion e imprime MRR@5 (primaria), recall@1 y recall@5.
 
-Requiere Ollama en marcha. Uso: .venv/bin/python -m tests.eval.medir
+Requiere Ollama en marcha.
+Uso: .venv/bin/python -m tests.eval.medir
+     .venv/bin/python -m tests.eval.medir --baseline-historico   (ver mas abajo)
 """
+import sys
 import warnings
 
 warnings.filterwarnings("ignore")
@@ -19,7 +22,7 @@ def construir_recuperador_actual(managers):
     logica. Antes de la Task 9 esta funcion reimplementaba la recuperacion
     a mano (ver `construir_recuperador_baseline_historico` mas abajo); esa
     reimplementacion era fiel a produccion hasta la Task 6 inclusive, pero
-    diverfio en la Task 9 cuando se retiro el fallback silencioso del
+    divergio en la Task 9 cuando se retiro el fallback silencioso del
     umbral en `Recuperador.recuperar()` sin tocar la copia de aqui. El
     resultado era un instrumento que seguia certificando el comportamiento
     ANTERIOR mientras produccion ya habia cambiado -- exactamente el tipo
@@ -89,9 +92,33 @@ def _desglose_por_corpus(detalle):
     return resumen
 
 
+def _constructor_segun_argv(argv):
+    """Elige que funcion constructora de recuperador usar segun los
+    argumentos de linea de comandos.
+
+    Vive fuera de `main()` a proposito: la Task 9 (Ruling L) fue
+    encontrada divergiendo de produccion porque `medir.py` reimplementaba
+    la logica de recuperacion a mano; para que esa divergencia no pueda
+    colarse de nuevo sin que un test lo note, un test estructural
+    (`tests/unit/test_capas.py::test_main_de_medir_no_usa_la_replica_historica`)
+    verifica que el CUERPO de `main()` nunca nombra
+    `construir_recuperador_baseline_historico` -- solo delega en esta
+    funcion, que es la unica que conoce ambos nombres. Asi el flag
+    `--baseline-historico` (Ruling M / hallazgo "bajo demanda no
+    ejercitado") sigue siendo real y invocable sin que main() adopte la
+    replica como su ruta por defecto ante cualquier refactor futuro.
+    """
+    if "--baseline-historico" in argv:
+        return construir_recuperador_baseline_historico, "REPLICA HISTORICA (fallback de umbral incluido, Task 3)"
+    return construir_recuperador_actual, "RECUPERADOR REAL (Recuperador.recuperar, ruta primaria)"
+
+
 def main():
     managers = indexar_corpus_de_prueba()
-    resumen, detalle = metricas(construir_recuperador_actual(managers), k=5)
+    constructor, etiqueta = _constructor_segun_argv(sys.argv[1:])
+    print(f"Camino medido: {etiqueta}")
+    print()
+    resumen, detalle = metricas(constructor(managers), k=5)
 
     for fila in detalle:
         rango = fila["rango"] if fila["rango"] is not None else "-"
