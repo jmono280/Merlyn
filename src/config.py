@@ -65,3 +65,24 @@ TAVILY_API_KEY         = os.getenv("TAVILY_API_KEY", "")
 # python_subprocess | disabled — desactivado por defecto, opt-in real (ver Readme/riesgos)
 AGENT_CODE_TOOL_MODE   = os.getenv("AGENT_CODE_TOOL_MODE", "disabled")
 AGENT_CODE_REQUIRE_CONFIRM = os.getenv("AGENT_CODE_REQUIRE_CONFIRM", "true").lower() == "true"
+
+# ── Corpus ─────────────────────────────────────────────────────────────────────
+# Dos corpus con necesidades opuestas: las notas piden troceado semantico y
+# consultas vagas; el codigo pide respetar la sintaxis y acertar en tokens
+# exactos. Los pesos son los de la fusion por rango (ver services/fusion.py).
+CORPORA = {
+    "notas": {
+        "coleccion": "merlyn_notas",
+        "chunk_size": 800,
+        "chunk_overlap": 150,
+        "peso_denso": 0.7,
+        "peso_lexico": 0.3,
+    },
+    "codigo": {
+        "coleccion": "merlyn_codigo",
+        "chunk_size": 1500,
+        "chunk_overlap": 200,
+        "peso_denso": 0.4,
+        "peso_lexico": 0.6,
+    },
+}

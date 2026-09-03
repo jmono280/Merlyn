@@ -7,6 +7,8 @@ from langchain_community.document_loaders import (
     UnstructuredMarkdownLoader
 )
 from src.services.vectors import ChromaManager
+from src.services.troceado import corpus_para, trocear
+import src.config as cfg
 import os
 
 # Ruta absoluta para evitar problemas según el CWD de lanzamiento
@@ -40,9 +42,10 @@ def load_document(file_path):
         return []
 
 def add_documents(chroma: ChromaManager = None, uploaded_files=None, progress_callback=None):
-    if chroma is None:
-        chroma = ChromaManager()
-
+    # `chroma` se conserva en la firma por compatibilidad con quien ya la
+    # invoca (src/ui/view.py), pero ya no se usa para indexar: cada corpus
+    # (notas/codigo) tiene su propia coleccion y se construye su propio
+    # ChromaManager mas abajo (ver src.config.CORPORA).
     if not os.path.exists(docs_directory):
         os.makedirs(docs_directory)
         print(f"Created directory {docs_directory}.")
@@ -55,11 +58,15 @@ def add_documents(chroma: ChromaManager = None, uploaded_files=None, progress_ca
             with open(file_path, "wb") as f:
                 f.write(uploaded_file.getbuffer())
 
-    all_docs = []
-
     # Obtener archivos para procesar
     files_to_process = [f for f in os.listdir(docs_directory) if not os.path.isdir(os.path.join(docs_directory, f))]
     total_files = len(files_to_process)
+
+    # Agrupar los fragmentos por corpus (notas/codigo): cada corpus vive en su
+    # propia coleccion Chroma y se trocea con su propio splitter (ver
+    # src.services.troceado), asi que no se puede acumular todo en una sola
+    # lista y llamar una unica vez a add_documents como antes.
+    por_corpus = {}
 
     # Iterate over files in the specified directory
     for i, filename in enumerate(files_to_process):
@@ -76,10 +83,16 @@ def add_documents(chroma: ChromaManager = None, uploaded_files=None, progress_ca
             if "source" not in doc.metadata:
                 doc.metadata["source"] = filename
 
-        all_docs.extend(docs)
+        if not docs:
+            continue
 
-    if all_docs:
-        chroma.add_documents(docs=all_docs, progress_callback=progress_callback)
+        corpus = corpus_para(filename)
+        por_corpus.setdefault(corpus, []).extend(trocear(docs, filename))
+
+    if por_corpus:
+        for corpus, trozos in por_corpus.items():
+            manager = ChromaManager(collection_name=cfg.CORPORA[corpus]["coleccion"])
+            manager.add_documents(docs=trozos, progress_callback=progress_callback, ya_troceado=True)
     else:
         if progress_callback: progress_callback("No se encontraron documentos válidos.", 1.0)
 

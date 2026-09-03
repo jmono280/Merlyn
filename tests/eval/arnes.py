@@ -4,6 +4,7 @@ from pathlib import Path
 import yaml
 from langchain_core.documents import Document
 
+from src.services.troceado import trocear
 from src.services.vectors import ChromaManager
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -32,11 +33,17 @@ def cargar_set_dorado():
     return yaml.safe_load(GOLDEN.read_text(encoding="utf-8"))["preguntas"]
 
 
-def indexar_corpus_de_prueba(chunk_size=500, chunk_overlap=50):
+def indexar_corpus_de_prueba():
     """Indexa las fixtures en colecciones dedicadas y devuelve un manager por corpus.
 
-    Los valores por defecto son los del sistema ACTUAL (cfg.CHUNK_SIZE=500,
-    CHUNK_OVERLAP=50), para que el baseline mida lo que hay hoy.
+    Trocea cada fichero con `src.services.troceado.trocear()` — el mismo
+    camino que usa la ingesta real (`src/services/ingest.py`) — en vez de
+    dejar que `ChromaManager.add_documents` trocee con el splitter generico.
+    Sin esto el arnes mediria un troceado distinto al que corre en
+    produccion y no podria detectar el efecto del troceado consciente de
+    sintaxis que introduce esta tarea (notas 800/150, codigo 1500/200, ver
+    `cfg.CORPORA`). Se pasa `ya_troceado=True` para que `add_documents` no
+    vuelva a trocear lo que `trocear()` ya trocea.
     """
     managers = {}
     for corpus, coleccion in COLECCIONES_EVAL.items():
@@ -46,16 +53,17 @@ def indexar_corpus_de_prueba(chunk_size=500, chunk_overlap=50):
         except Exception:
             pass
         manager = ChromaManager(path=CHROMA_EVAL_PATH, collection_name=coleccion)
-        manager.chunk_size = chunk_size
-        manager.chunk_overlap = chunk_overlap
 
-        docs = []
-        for ruta in sorted((CORPUS / corpus).iterdir()):
-            docs.append(Document(
+        trozos = []
+        # Filtrar dotfiles: restos AppleDouble de macOS (._foo.py) han roto
+        # los tests de este proyecto dos veces ya.
+        for ruta in sorted(p for p in (CORPUS / corpus).iterdir() if not p.name.startswith(".")):
+            doc = Document(
                 page_content=ruta.read_text(encoding="utf-8"),
                 metadata={"source": ruta.name},
-            ))
-        manager.add_documents(docs)
+            )
+            trozos.extend(trocear([doc], ruta.name))
+        manager.add_documents(trozos, ya_troceado=True)
         managers[corpus] = manager
     return managers
 

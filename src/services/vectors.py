@@ -46,10 +46,12 @@ class ChromaManager:
             search_kwargs={"score_threshold": threshold},
         )
 
-    def add_documents(self, docs, metadatas=None, progress_callback=None):
+    def add_documents(self, docs, metadatas=None, progress_callback=None, ya_troceado=False):
         """
         Añade documentos a Chroma con procesamiento por lotes para mejorar la velocidad y estabilidad.
         progress_callback: función que recibe (mensaje, progreso_float)
+        ya_troceado: si True, `docs` ya llega troceado (p.ej. via src.services.troceado.trocear)
+        y este método NO vuelve a dividirlo — evita trocear dos veces con splitters distintos.
         """
         if progress_callback: progress_callback("[1/4] Preparando documentos...", 0.1)
         
@@ -79,14 +81,18 @@ class ChromaManager:
             if progress_callback: progress_callback("Todos los documentos ya existen.", 1.0)
             return
 
-        if progress_callback: progress_callback(f"[3/4] Dividiendo en fragmentos...", 0.3)
-        text_splitter = RecursiveCharacterTextSplitter(
-            chunk_size=self.chunk_size,
-            chunk_overlap=self.chunk_overlap,
-            add_start_index=True,
-        )
-        split_documents = text_splitter.split_documents(filtered_docs)
-        
+        if ya_troceado:
+            if progress_callback: progress_callback(f"[3/4] Fragmentos ya troceados, sin re-dividir...", 0.3)
+            split_documents = filtered_docs
+        else:
+            if progress_callback: progress_callback(f"[3/4] Dividiendo en fragmentos...", 0.3)
+            text_splitter = RecursiveCharacterTextSplitter(
+                chunk_size=self.chunk_size,
+                chunk_overlap=self.chunk_overlap,
+                add_start_index=True,
+            )
+            split_documents = text_splitter.split_documents(filtered_docs)
+
         total_chunks = len(split_documents)
         if progress_callback: progress_callback(f"[4/4] Generando embeddings para {total_chunks} fragmentos...", 0.4)
 
