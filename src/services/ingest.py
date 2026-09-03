@@ -41,11 +41,11 @@ def load_document(file_path):
         print(f"Error loading {file_path}: {e}")
         return []
 
-def add_documents(chroma: ChromaManager = None, uploaded_files=None, progress_callback=None):
-    # `chroma` se conserva en la firma por compatibilidad con quien ya la
-    # invoca (src/ui/view.py), pero ya no se usa para indexar: cada corpus
-    # (notas/codigo) tiene su propia coleccion y se construye su propio
-    # ChromaManager mas abajo (ver src.config.CORPORA).
+def add_documents(uploaded_files=None, progress_callback=None):
+    # Cada corpus (notas/codigo) tiene su propia coleccion y construye su
+    # propio ChromaManager mas abajo (ver src.config.CORPORA) -- ya no se
+    # recibe un ChromaManager por parametro para "enrutar" la indexacion
+    # (Task 10: ese parametro se aceptaba pero nunca se leia).
     if not os.path.exists(docs_directory):
         os.makedirs(docs_directory)
         print(f"Created directory {docs_directory}.")

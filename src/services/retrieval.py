@@ -40,6 +40,17 @@ def localizador(metadata: dict) -> str:
     return ""
 
 
+def _sanitizar_fuente(source: str) -> str:
+    """Escapa los corchetes literales de un nombre de fuente.
+
+    assemble_context antepone a cada fragmento un marcador "[i]" que el LLM
+    debe citar tal cual. Un fichero llamado, p.ej., "informe[2].pdf" produce
+    sin esto una cabecera "[1] informe[2].pdf" indistinguible de dos citas
+    seguidas -- ambiguedad detectada al conectar las citas a la UI (Task 10),
+    cuando por primera vez llegan tal cual al LLM y a la pantalla."""
+    return source.replace("[", "\\[").replace("]", "\\]")
+
+
 def assemble_context(resultado: RetrievalResult) -> str:
     """Convierte el resultado en el bloque de contexto numerado del prompt."""
     if not resultado.hits:
@@ -48,7 +59,7 @@ def assemble_context(resultado: RetrievalResult) -> str:
 
     bloques = []
     for i, hit in enumerate(resultado.hits, start=1):
-        cabecera = f"[{i}] {hit.source}"
+        cabecera = f"[{i}] {_sanitizar_fuente(hit.source)}"
         if hit.locator:
             cabecera += f" ({hit.locator})"
         bloques.append(f"{cabecera}\n{hit.text}")
@@ -65,6 +76,45 @@ def filtrar_por_umbral(resultados, umbral: float):
     devolviendo el listado original.
     """
     return [(d, s) for d, s in resultados if s > umbral]
+
+
+def fusionar_resultados_por_corpus(recuperador, pregunta: str, corpus: list, k: int = None) -> RetrievalResult:
+    """Busca `pregunta` en cada uno de `corpus` via `recuperador.recuperar`,
+    funde los hits de todos ellos por score descendente y trunca a los `k`
+    mejores. Comun a la pestaña Chatear (main.py) y al tool RAG del agente
+    (agent_service.py) -- antes cada uno reimplementaba el mismo merge/sort/
+    truncate en linea, sin test posible porque vivia dentro de un script de
+    Streamlit.
+
+    El campo `degradado` del resultado fusionado es OR logico de los
+    `degradado` de cada corpus: dice "al menos un corpus fallo el calculo de
+    relevancia", util para avisar UNA vez de que algo se degrado. NO sirve
+    para decidir si un HIT concreto lleva un score real o el centinela 0.0 --
+    si `codigo` degrada mientras `notas` responde con normalidad, el
+    resultado fusionado puede llevar hits con score real de `notas` junto a
+    hits centinela de `codigo`, y ambos comparten el mismo `degradado=True`
+    global. Quien presente los resultados debe decidir por HIT
+    (`hit.score == 0.0`, ver Recuperador.recuperar: filtrar_por_umbral exige
+    score > umbral y el umbral calibrado es 0.03, asi que un hit que supero
+    el filtro real nunca puede tener score exactamente 0.0), no por el flag
+    global.
+    """
+    k = k or cfg.RAG_N_RESULTS
+    hits = []
+    degradado = False
+    for c in corpus:
+        resultado = recuperador.recuperar(pregunta, c, k)
+        hits.extend(resultado.hits)
+        degradado = degradado or resultado.degradado
+
+    hits.sort(key=lambda h: h.score, reverse=True)
+    hits = hits[:k]
+
+    if hits:
+        return RetrievalResult(hits=hits, empty_reason=None, degradado=degradado)
+    return RetrievalResult(
+        hits=[], empty_reason="nada relevante en los corpus buscados", degradado=degradado
+    )
 
 
 class Recuperador:

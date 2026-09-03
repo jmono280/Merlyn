@@ -90,54 +90,68 @@ class View:
 
         return {"load": load_button, "unload": unload_button}
 
-    def show_docs_rag(self, num_docs: int, chroma: ChromaManager = None) -> None:
-        """Muestra la lista de documentos y permite subir nuevos o eliminar existentes"""
+    def show_docs_rag(self, managers: Dict[str, ChromaManager]) -> None:
+        """Muestra la lista de documentos y permite subir nuevos o eliminar existentes.
+
+        `managers` es el diccionario corpus -> ChromaManager (ver
+        src.config.CORPORA: hoy "notas" y "codigo"). RULING J (Task 10): la
+        ingesta reparte los documentos entre las colecciones merlyn_notas /
+        merlyn_codigo segun su extension (src.services.troceado.corpus_para);
+        antes esta vista listaba y borraba contra un ChromaManager() por
+        defecto que apuntaba a la coleccion antigua personal_asystant, asi
+        que un documento recien indexado no aparecia aqui y no se podia
+        borrar. Se muestra a que corpus pertenece cada fuente porque ahora
+        es informacion real: dos corpus, troceado distinto, coleccion
+        distinta."""
         st.title("📁 Upload New Data To Agent")
 
-        if chroma is None:
-            chroma = ChromaManager()
-        sources = chroma.get_unique_sources()
+        total_docs = sum(manager.count_documents() for manager in managers.values())
+        st.write(f"**Total chunks in database:** {total_docs}")
 
-        st.write(f"**Total chunks in database:** {num_docs}")
-        
-        if sources:
-            st.write("### Documents currently in database:")
+        hay_documentos = False
+        for corpus, manager in managers.items():
+            sources = manager.get_unique_sources()
+            if not sources:
+                continue
+            hay_documentos = True
+            st.write(f"### Corpus «{corpus}»:")
             for source in sources:
                 col1, col2 = st.columns([0.8, 0.2])
                 with col1:
                     st.markdown(f"- 📄 {source}")
                 with col2:
-                    if st.button("🗑️", key=f"del_{source}"):
-                        if chroma.delete_source(source):
+                    if st.button("🗑️", key=f"del_{corpus}_{source}"):
+                        if manager.delete_source(source):
                             st.success(f"Eliminado: {source}")
                             st.rerun()
                         else:
                             st.error(f"Error al eliminar {source}")
-        else:
+
+        if not hay_documentos:
             st.info("No documents found in database.")
 
         st.markdown("---")
-        
+
         uploaded_files = st.file_uploader(
             "Selecciona archivos para añadir a la base de conocimientos",
             type=["pdf", "docx", "txt", "md"],
             accept_multiple_files=True
         )
-        
+
         if st.button("Index Documents"):
             status_container = st.status("Iniciando procesamiento...", expanded=True)
             progress_bar = st.progress(0)
-            
+
             def update_ui(message, progress):
                 status_container.write(message)
                 progress_bar.progress(progress)
 
             try:
                 if uploaded_files:
-                    add_documents(chroma=chroma, uploaded_files=uploaded_files, progress_callback=update_ui)
+                    add_documents(uploaded_files=uploaded_files, progress_callback=update_ui)
                 else:
-                    add_documents(chroma=chroma, progress_callback=update_ui)
-                
+                    add_documents(progress_callback=update_ui)
+
                 status_container.update(label="¡Indexación completada!", state="complete", expanded=False)
                 st.success("Base de conocimientos actualizada correctamente.")
                 st.rerun()

@@ -8,8 +8,9 @@ from src.services.agent_service import AgentService, history_to_messages
 from src.tools.system_tools import run_python_sandboxed
 from src.ui.view import View, QueryChatForm
 import time
-from src.ui.chat import on_message, show_chat_history
+from src.ui.chat import on_message, show_chat_history, etiqueta_score
 from src.services.vectors import ChromaManager
+from src.services.retrieval import Recuperador, assemble_context, fusionar_resultados_por_corpus
 from src.services.history_db import HistoryManager
 import gc
 import src.config as cfg
@@ -31,8 +32,21 @@ st.set_page_config(page_title=cfg.IA_NAME, layout="centered", page_icon="🤖")
 
 
 @st.cache_resource
-def get_chroma_manager():
-    return ChromaManager()
+def get_managers():
+    """Un ChromaManager por corpus (ver src.config.CORPORA): notas y codigo
+    viven en colecciones separadas (merlyn_notas / merlyn_codigo), cada una
+    con su propio troceado (src.services.troceado). Sustituye al antiguo
+    ChromaManager() por defecto, que apuntaba a la coleccion personal_asystant
+    y no sabia nada de esta separacion."""
+    return {
+        nombre: ChromaManager(collection_name=ajustes["coleccion"])
+        for nombre, ajustes in cfg.CORPORA.items()
+    }
+
+
+@st.cache_resource
+def get_recuperador():
+    return Recuperador(get_managers())
 
 
 @st.cache_resource
@@ -188,7 +202,12 @@ def main():
         else:
             st.sidebar.warning("⚠️ Sin modelo cargado.")
 
-        chroma = get_chroma_manager()
+        corpus_activos = st.sidebar.multiselect(
+            "Buscar en",
+            options=list(cfg.CORPORA.keys()),
+            default=list(cfg.CORPORA.keys()),
+            key="corpus_activos",
+        )
 
         show_chat_history()
 
@@ -212,10 +231,12 @@ def main():
                     start_time = time.time()
 
                     with st.spinner("Buscando contexto..."):
-                        context = chroma.get_context_from_query(
-                            query_text=query_text,
-                            n_results=cfg.RAG_N_RESULTS,
+                        recuperador = get_recuperador()
+                        resultado_final = fusionar_resultados_por_corpus(
+                            recuperador, query_text, corpus_activos, cfg.RAG_N_RESULTS
                         )
+                        context = assemble_context(resultado_final)
+
                         max_history = view._max_history or cfg.DEFAULT_MAX_HISTORY
                         history_str = "\n".join([
                             f"{m['role']}: {m['content']}"
@@ -232,6 +253,23 @@ def main():
 
                     elapsed_time = round(time.time() - start_time, 2)
                     st.caption(f"respondido en {elapsed_time} segundos")
+
+                    if resultado_final.hits:
+                        with st.expander(f"📄 {len(resultado_final.hits)} fragmentos recuperados"):
+                            if resultado_final.degradado:
+                                st.warning(
+                                    "⚠️ Al menos un corpus buscado degradó (falló el cálculo "
+                                    "de relevancia). Los fragmentos marcados como \"sin "
+                                    "puntuar\" abajo no llevan un score real; el resto sí."
+                                )
+                            for i, hit in enumerate(resultado_final.hits, start=1):
+                                ubicacion = f" ({hit.locator})" if hit.locator else ""
+                                st.markdown(
+                                    f"**[{i}] {hit.source}**{ubicacion} — {etiqueta_score(hit.score)}"
+                                )
+                                st.text(hit.text[:800])
+                    else:
+                        st.info("No se encontró contexto relevante en tus documentos.")
 
                 on_message(query_text, response, elapsed_time, history_manager=history_db, conversation_id=conv_id)
 
@@ -299,7 +337,7 @@ def main():
                         provider=agent_view._current_provider,
                         model_name=agent_view._current_model_name,
                         temperature=agent_view._current_temperature,
-                        chroma=get_chroma_manager(),
+                        managers=get_managers(),
                         enabled_tools=selected_tools,
                     )
                     st.rerun()
@@ -465,8 +503,7 @@ def main():
 
     # ── Tab: Gestionar documentos ──────────────────────────────────────────────
     elif tabs == "Gestionar documentos":
-        chroma = get_chroma_manager()
-        view.show_docs_rag(chroma.count_documents(), chroma=chroma)
+        view.show_docs_rag(get_managers())
 
     # ── Tab: Configuración ─────────────────────────────────────────────────────
     elif tabs == "Configuración":

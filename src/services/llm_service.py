@@ -9,6 +9,18 @@ import os
 
 """Clase encargada de generar la consulta y obtener la respuesta del modelo"""
 
+# Task 10: el contexto que ahora construye assemble_context() llega numerado
+# ("[1] fuente ...", "[2] fuente ..."), pero el system prompt configurable
+# por el usuario (cfg.SYSTEM_PROMPT) no sabe nada de ese formato ni de que
+# hacer cuando no hay contexto. Se concatena siempre, en vez de dejarlo a
+# merced de lo que el usuario escriba en Configuracion.
+PROMPT_CITAS = (
+    "El contexto llega numerado como [1], [2], etc., con su fichero de origen. "
+    "Cita el numero entre corchetes cuando uses un fragmento. "
+    "Si el contexto dice que no se encontro nada, dilo claramente y no inventes: "
+    "puedes ofrecer conocimiento general, pero marcando que no sale de los documentos."
+)
+
 
 def build_chat_model(provider="ollama", model_name="", temperature=0.7):
     """Instancia un BaseChatModel de LangChain para el proveedor dado, sin ninguna
@@ -75,7 +87,7 @@ class LLMService:
         self.model = build_chat_model(provider, model_name, temperature)
 
         self.prompt = ChatPromptTemplate.from_messages([
-            ("system", cfg.SYSTEM_PROMPT),
+            ("system", (cfg.SYSTEM_PROMPT or "") + "\n\n" + PROMPT_CITAS),
             ("human", "Context: {context}\n\nChat History: {chat_history}\n\nQuestion: {question}"),
         ])
         

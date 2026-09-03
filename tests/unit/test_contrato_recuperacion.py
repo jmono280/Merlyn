@@ -61,3 +61,26 @@ def test_hit_es_inmutable():
     h = Hit("t", "s", "l", 1.0)
     with pytest.raises(dataclasses.FrozenInstanceError):
         h.text = "otro"
+
+
+# ─── Ambiguedad de citas: una fuente con corchetes en el nombre ────────────
+
+
+def test_una_fuente_con_corchetes_no_se_confunde_con_el_marcador_de_cita():
+    """'informe[2].pdf' como fuente del fragmento [1] no debe producir una
+    cabecera '[1] informe[2].pdf' donde un lector (o el LLM) no pueda saber
+    si '[2]' es parte del nombre de fichero o una segunda cita. Se detecto
+    al conectar assemble_context() a la UI (Task 10): antes era un caso
+    teorico porque nada mostraba las citas al usuario."""
+    r = RetrievalResult(
+        hits=[Hit("contenido", "informe[2].pdf", "", 0.9)],
+        empty_reason=None,
+    )
+    contexto = assemble_context(r)
+    primera_linea = contexto.splitlines()[0]
+    # El marcador real "[1]" abre la linea; los corchetes del nombre de
+    # fichero deben llegar escapados, nunca como un "[2]" suelto que
+    # pudiera leerse como una segunda cita.
+    assert primera_linea.startswith("[1] ")
+    assert "\\[2\\]" in primera_linea
+    assert "[2]" not in primera_linea.replace("\\[2\\]", "")

@@ -39,13 +39,6 @@ class ChromaManager:
     # def create_ids(self, n):
     #     return [str(uuid.uuid4()) for _ in range(n)]
 
-    def load_retriever(self, score_threshold=None):
-        threshold = score_threshold if score_threshold is not None else cfg.RAG_SCORE_THRESHOLD
-        return self.vectorstore.as_retriever(
-            search_type="similarity_score_threshold",
-            search_kwargs={"score_threshold": threshold},
-        )
-
     def add_documents(self, docs, metadatas=None, progress_callback=None, ya_troceado=False):
         """
         Añade documentos a Chroma con procesamiento por lotes para mejorar la velocidad y estabilidad.
@@ -150,19 +143,10 @@ class ChromaManager:
             n_results=n_results,
         )
 
-    def get_context_from_query(self, query_text, n_results=5):
-        try:
-            results = self.vectorstore.similarity_search_with_relevance_scores(
-                query_text, k=n_results
-            )
-            relevant_docs = [doc for doc, score in results if score > cfg.RAG_SCORE_THRESHOLD]
-            # Si el filtro deja todo vacío, devolver todos los resultados sin filtrar
-            if not relevant_docs and results:
-                relevant_docs = [doc for doc, _ in results]
-        except Exception as e:
-            print(f"Error en búsqueda de similitud: {e}")
-            relevant_docs = self.vectorstore.similarity_search(query_text, k=n_results)
-
-        print(f"Contexto recuperado ({len(relevant_docs)} fragmentos).")
-        return "\n\n".join(doc.page_content for doc in relevant_docs)
+    # get_context_from_query y load_retriever se retiraron en la Task 10:
+    # el primero tiraba fuente/pagina/score al unir los textos en un solo
+    # string (sustituido por src.services.retrieval.Recuperador +
+    # assemble_context, que preservan ese contrato); el segundo usaba
+    # search_type="similarity_score_threshold", roto porque los embeddings
+    # de Ollama no vienen normalizados a [0, 1] y el filtro rechazaba todo.
 

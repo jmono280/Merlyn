@@ -36,7 +36,7 @@ def test_agent_rag_tool():
             provider="ollama",
             model_name=TEST_MODEL,
             temperature=0.1,
-            chroma=manager,
+            managers={"notas": manager},
             enabled_tools=["rag"],
         )
         print(f"✅ AgentService inicializado con herramientas: {[t.name for t in agent.tools]}")

@@ -1,7 +1,7 @@
 from langgraph.prebuilt import create_react_agent
 from langchain_core.tools import tool
 from src.services.llm_service import build_chat_model
-from src.services.vectors import ChromaManager
+from src.services.retrieval import Recuperador, assemble_context, fusionar_resultados_por_corpus
 import src.config as cfg
 
 AGENT_SYSTEM_PROMPT = (
@@ -31,33 +31,37 @@ def history_to_messages(chat_history: list) -> list:
     return messages
 
 
-def _build_rag_tool(chroma: ChromaManager):
-    """Envuelve ChromaManager.get_context_from_query (no ChromaManager.load_retriever):
-    load_retriever usa search_type='similarity_score_threshold', y los embeddings de
-    Ollama no dan scores normalizados a [0,1] — el filtro rechaza todo y el tool
-    devolvería siempre vacío. get_context_from_query ya tiene el fallback correcto
-    (el mismo que usa la pestaña Chatear en producción)."""
+def _build_rag_tool(recuperador: Recuperador, corpora: list):
+    """Envuelve Recuperador.recuperar + assemble_context (Task 10).
+
+    Sustituye a ChromaManager.get_context_from_query (retirado): ese metodo
+    unia los textos en un solo string y tiraba fuente, pagina y score. Busca
+    en todos los `corpora` configurados y fusiona por score via
+    fusionar_resultados_por_corpus -- la misma funcion que usa la pestaña
+    Chatear (main.py), para no mantener dos copias del merge/sort/truncate."""
     @tool
     def search_documents(query: str) -> str:
         """Busca información en los documentos indexados del usuario (RAG)."""
-        context = chroma.get_context_from_query(query, n_results=cfg.RAG_N_RESULTS)
-        return context or "No se encontraron documentos relevantes para esta búsqueda."
+        resultado_final = fusionar_resultados_por_corpus(
+            recuperador, query, corpora, cfg.RAG_N_RESULTS
+        )
+        return assemble_context(resultado_final)
     return search_documents
 
 
 class AgentService:
-    def __init__(self, provider, model_name, temperature=0.3, chroma: ChromaManager = None,
+    def __init__(self, provider, model_name, temperature=0.3, managers: dict = None,
                  enabled_tools=None):
         self.provider = provider
         self.model_name = model_name
         self.model = build_chat_model(provider, model_name, temperature)
-        self.tools = self._build_tools(chroma, enabled_tools or ["rag"])
+        self.tools = self._build_tools(managers, enabled_tools or ["rag"])
         self.graph = create_react_agent(self.model, self.tools, prompt=AGENT_SYSTEM_PROMPT)
 
-    def _build_tools(self, chroma, enabled_tools):
+    def _build_tools(self, managers, enabled_tools):
         tools = []
-        if "rag" in enabled_tools and chroma is not None:
-            tools.append(_build_rag_tool(chroma))
+        if "rag" in enabled_tools and managers:
+            tools.append(_build_rag_tool(Recuperador(managers), list(managers.keys())))
         if "web_search" in enabled_tools:
             from src.tools.web_tools import build_web_search_tool
             tools.append(build_web_search_tool())
