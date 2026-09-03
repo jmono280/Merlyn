@@ -1,4 +1,4 @@
-# Reunion de planificacion — 19 de mayo
+# Reunion de seguimiento de proyectos — 19 de mayo
 
 Asistentes: David, Elena, Fatima, Bruno.
 

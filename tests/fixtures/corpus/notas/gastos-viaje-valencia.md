@@ -4,7 +4,7 @@ Vuelos: 70 euros. Hotel una noche: 95 euros.
 Dietas: 40 euros. Taxis y transporte publico: 18 euros.
 Alquiler de sala para la reunion con el cliente: 60 euros.
 
-El total reembolsable de este viaje asciende a 283 euros.
+Estos gastos se han presentado a administracion junto con el resto de la documentacion del viaje.
 
 Los recibos originales se entregan escaneados a administracion junto con
 el formulario de gastos, en un plazo maximo de una semana tras el regreso

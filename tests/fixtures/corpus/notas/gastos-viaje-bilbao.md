@@ -3,7 +3,7 @@
 Vuelos: 100 euros. Hotel una noche: 90 euros.
 Dietas: 35 euros. Taxis y transporte publico: 20 euros.
 
-El total reembolsable de este viaje asciende a 245 euros.
+Estos gastos se han enviado a administracion siguiendo el procedimiento habitual del equipo.
 
 Los tickets se adjuntan al formulario de gastos habitual y se procesan en
 la siguiente nomina, siguiendo el mismo plazo que el resto de viajes del

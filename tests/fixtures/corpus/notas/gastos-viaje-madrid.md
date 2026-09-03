@@ -4,9 +4,9 @@ Vuelos: 95 euros. Hotel dos noches: 180 euros.
 Dietas: 60 euros. Taxis y transporte publico: 30 euros.
 Entrada a la conferencia: 150 euros.
 
-El total reembolsable de este viaje asciende a 515 euros.
+Estos importes se han presentado a administracion para su tramitacion habitual.
 
-Los recibos de este viaje se archivan durante tres anos en la carpeta
+Los recibos de este viaje se archivan en la carpeta
 compartida de contabilidad, junto con la factura de la entrada a la
 conferencia y el justificante de la reserva de hotel.
 

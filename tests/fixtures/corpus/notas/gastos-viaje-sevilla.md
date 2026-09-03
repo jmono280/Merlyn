@@ -3,7 +3,7 @@
 Vuelos: 85 euros. Hotel dos noches: 165 euros.
 Dietas: 55 euros. Taxis y transporte publico: 25 euros.
 
-El total reembolsable de este viaje asciende a 330 euros.
+Estos gastos se han registrado junto con el resto de la documentacion de la auditoria.
 
 Los justificantes se entregan junto con el informe de auditoria, siguiendo
 el mismo procedimiento habitual de gastos de viaje del departamento.

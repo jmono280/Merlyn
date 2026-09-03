@@ -4,7 +4,7 @@ Vuelos: 110 euros. Hotel dos noches: 220 euros.
 Dietas: 70 euros. Taxis y transporte publico: 35 euros.
 Entrada y stand compartido en la feria: 200 euros.
 
-El total reembolsable de este viaje asciende a 635 euros.
+Estos importes se han enviado a administracion para su revision y tramitacion.
 
 Los tickets de este viaje se entregan escaneados junto con el formulario
 de gastos habitual, siguiendo el mismo procedimiento que el resto de
