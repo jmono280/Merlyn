@@ -18,8 +18,16 @@ def imports_de(ruta):
     return nombres
 
 
+def ficheros_python_de(carpeta):
+    """Ficheros .py reales de la carpeta, sin dotfiles (Path.glob no filtra
+    los metadatos AppleDouble que macOS deja al copiar, p.ej. ._foo.py)."""
+    return [p for p in carpeta.glob("*.py") if not p.name.startswith(".")]
+
+
 def test_ningun_servicio_importa_streamlit():
-    for ruta in SERVICIOS.glob("*.py"):
+    rutas = ficheros_python_de(SERVICIOS)
+    assert rutas, f"no se encontro ningun fichero .py en {SERVICIOS}"
+    for ruta in rutas:
         assert "streamlit" not in imports_de(ruta), f"{ruta.name} importa streamlit"
 
 

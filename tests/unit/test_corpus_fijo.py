@@ -45,7 +45,13 @@ FICHEROS_CODIGO_ESPERADOS = sorted([
 
 
 def _nombres_de_ficheros(subcarpeta):
-    return sorted(p.name for p in (CORPUS / subcarpeta).iterdir() if p.is_file())
+    """Nombres de fichero de la subcarpeta, sin dotfiles (Path.iterdir no
+    filtra los metadatos AppleDouble que macOS deja al copiar, p.ej.
+    ._foo.md, que harian parecer que el corpus cambio sin haber cambiado)."""
+    return sorted(
+        p.name for p in (CORPUS / subcarpeta).iterdir()
+        if p.is_file() and not p.name.startswith(".")
+    )
 
 
 def test_notas_tiene_exactamente_los_16_ficheros_esperados():
