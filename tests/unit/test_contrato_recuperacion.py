@@ -1,4 +1,6 @@
 """El contrato de recuperacion: fuentes preservadas y vacio explicito."""
+import dataclasses
+
 import pytest
 
 from src.services.retrieval import Hit, RetrievalResult, assemble_context, localizador
@@ -15,6 +17,11 @@ def test_localizador_cae_a_indice_de_caracter_si_no_hay_pagina():
 
 def test_localizador_vacio_si_no_hay_nada_util():
     assert localizador({}) == ""
+
+
+def test_localizador_con_pagina_malformada_cae_a_la_siguiente_opcion():
+    assert localizador({"page": None, "start_index": 10}) == "car. 10"
+    assert localizador({"page": "no-es-un-numero"}) == ""
 
 
 def test_resultado_vacio_declara_el_motivo():
@@ -52,5 +59,5 @@ def test_contexto_vacio_lo_dice_explicitamente():
 
 def test_hit_es_inmutable():
     h = Hit("t", "s", "l", 1.0)
-    with pytest.raises(Exception):
+    with pytest.raises(dataclasses.FrozenInstanceError):
         h.text = "otro"

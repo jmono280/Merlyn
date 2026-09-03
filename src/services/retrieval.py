@@ -25,7 +25,12 @@ class RetrievalResult:
 def localizador(metadata: dict) -> str:
     """Ubicacion legible del fragmento dentro de su fuente."""
     if "page" in metadata:
-        return f"p. {int(metadata['page']) + 1}"
+        try:
+            return f"p. {int(metadata['page']) + 1}"
+        except (TypeError, ValueError):
+            # Pagina malformada (None, texto no numerico, etc.): degradar a la
+            # siguiente opcion en vez de propagar la excepcion.
+            pass
     if "start_index" in metadata:
         return f"car. {metadata['start_index']}"
     return ""
@@ -55,16 +60,27 @@ class Recuperador:
     def recuperar(self, pregunta: str, corpus: str, k: int = None) -> RetrievalResult:
         k = k or cfg.RAG_N_RESULTS
         vs = self._managers[corpus].vectorstore
-        resultados = vs.similarity_search_with_relevance_scores(pregunta, k=k)
 
-        if not resultados:
-            return RetrievalResult(hits=[], empty_reason="el indice no devolvio nada")
+        try:
+            resultados = vs.similarity_search_with_relevance_scores(pregunta, k=k)
+            relevantes = [(d, s) for d, s in resultados if s > cfg.RAG_SCORE_THRESHOLD]
+            # NOTA: fallback del sistema actual, conservado a proposito para que esta
+            # tarea sea refactor puro. Se retira en la Task 9.
+            if not relevantes:
+                relevantes = resultados
+        except Exception as e:
+            # NOTA: segundo fallback del sistema actual (get_context_from_query lo
+            # tenia y se habia perdido al portar este metodo). Conservado a
+            # proposito igual que el de arriba: Task 9 decide sobre ambos. Si el
+            # calculo de score falla, se degrada a busqueda sin score en vez de
+            # propagar la excepcion. El score=0.0 de abajo es un centinela que
+            # significa "sin puntuar porque el scoring fallo", no "puntuado con
+            # cero" -- no confundir con un score real de 0.0.
+            print(f"Error en busqueda de similitud: {e}")
+            relevantes = [(d, 0.0) for d in vs.similarity_search(pregunta, k=k)]
 
-        relevantes = [(d, s) for d, s in resultados if s > cfg.RAG_SCORE_THRESHOLD]
-        # NOTA: fallback del sistema actual, conservado a proposito para que esta
-        # tarea sea refactor puro. Se retira en la Task 9.
         if not relevantes:
-            relevantes = resultados
+            return RetrievalResult(hits=[], empty_reason="el indice no devolvio nada")
 
         hits = [
             Hit(
