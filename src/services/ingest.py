@@ -8,7 +8,6 @@ from langchain_community.document_loaders import (
 )
 from src.services.vectors import ChromaManager
 import os
-import streamlit as st
 
 # Ruta absoluta para evitar problemas según el CWD de lanzamiento
 _project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -33,7 +32,7 @@ def load_document(file_path):
     else:
         # Default to TextLoader for unknown but potentially text-based files
         loader = TextLoader(file_path)
-    
+
     try:
         return loader.load()
     except Exception as e:
@@ -89,40 +88,3 @@ def reset_database(chroma: ChromaManager = None):
     if chroma is None:
         chroma = ChromaManager()
     chroma.delete()
-
-
-def on_message(query_text, response, elapsed_time, history_manager=None, conversation_id=None):
-    if 'chat_history' not in st.session_state:
-        st.session_state.chat_history = []
-
-    user_msg = {"role": "user", "content": query_text}
-    assistant_msg = {"role": "assistant", "content": response, "elapsed_time": elapsed_time}
-
-    st.session_state.chat_history.append(user_msg)
-    st.session_state.chat_history.append(assistant_msg)
-
-    if history_manager and conversation_id is not None:
-        history_manager.save_message(conversation_id, user_msg["role"], user_msg["content"])
-        history_manager.save_message(conversation_id, assistant_msg["role"], assistant_msg["content"], elapsed_time)
-
-
-def show_chat_history():
-    if 'chat_history' not in st.session_state:
-        st.session_state.chat_history = []
-
-    for message in st.session_state.chat_history:
-        with st.chat_message(message["role"]):
-            st.markdown(message["content"])
-            if message["role"] == "assistant" and message.get("elapsed_time"):
-                st.caption(f"respondido en {message['elapsed_time']} segundos")
-
-
-if __name__ == "__main__":
-    print("1. ADD documents from 'documents' folder")
-    print("2. RESET database")
-    action_index = input("Select action (1/2): ")
-    
-    if action_index == "1":
-        add_documents()
-    elif action_index == "2":
-        reset_database()

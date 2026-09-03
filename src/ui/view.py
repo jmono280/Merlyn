@@ -4,7 +4,7 @@ import streamlit as st
 from src.models.model import ModelManager
 from src.models.query import Query
 from typing import List, Dict, Optional
-from src.utils.local_rag import add_documents
+from src.services.ingest import add_documents
 from src.services.vectors import ChromaManager
 
 

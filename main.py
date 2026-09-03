@@ -8,7 +8,7 @@ from src.services.agent_service import AgentService, history_to_messages
 from src.tools.system_tools import run_python_sandboxed
 from src.ui.view import View, QueryChatForm
 import time
-from src.utils.local_rag import on_message, show_chat_history
+from src.ui.chat import on_message, show_chat_history
 from src.services.vectors import ChromaManager
 from src.services.history_db import HistoryManager
 import gc
