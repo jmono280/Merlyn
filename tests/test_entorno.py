@@ -3,9 +3,13 @@ import sys
 
 
 def test_dependencias_de_recuperacion_disponibles():
-    """rank_bm25 y pyyaml son necesarios para la busqueda hibrida y el set dorado."""
-    import rank_bm25  # noqa: F401
-    import yaml       # noqa: F401
+    """pyyaml es necesario para leer el set dorado de evaluacion.
+
+    rank_bm25 se retiro de aqui: la busqueda hibrida (Tasks 7-8) se descarto
+    (spec Sec. 2b) porque el corpus `codigo` ya mide MRR=1.0 con densa sola,
+    asi que nada en el arbol de imports necesita rank_bm25.
+    """
+    import yaml  # noqa: F401
 
 
 def test_version_de_python_coincide_con_la_declarada():

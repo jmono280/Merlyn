@@ -20,6 +20,10 @@ class Hit:
 class RetrievalResult:
     hits: list
     empty_reason: str | None
+    # Distingue "no hay nada relevante" (False, resultado honesto del filtro
+    # de umbral) de "algo fallo y se degrado a busqueda sin puntuar" (True).
+    # Default para que las construcciones anteriores a la Task 9 no cambien.
+    degradado: bool = False
 
 
 def localizador(metadata: dict) -> str:
@@ -51,8 +55,22 @@ def assemble_context(resultado: RetrievalResult) -> str:
     return "\n\n".join(bloques)
 
 
+def filtrar_por_umbral(resultados, umbral: float):
+    """Descarta los pares (documento, score) que no superan el umbral.
+
+    Funcion pura, sin fallback: si nada supera `umbral`, devuelve `[]`. El
+    sistema anterior, ante esa misma lista vacia, devolvia los resultados SIN
+    filtrar -- el defecto central que esta tarea existe para eliminar. Que no
+    haya nada relevante es un resultado legitimo, no un caso a disimular
+    devolviendo el listado original.
+    """
+    return [(d, s) for d, s in resultados if s > umbral]
+
+
 class Recuperador:
-    """Recuperacion densa. La hibrida entra en la Task 8."""
+    """Recuperacion densa. La hibrida (Tasks 7-8) se descarto: vease §2b del
+    spec -- el corpus `codigo` ya mide MRR=1.0 con densa sola.
+    """
 
     def __init__(self, managers: dict):
         self._managers = managers
@@ -60,27 +78,32 @@ class Recuperador:
     def recuperar(self, pregunta: str, corpus: str, k: int = None) -> RetrievalResult:
         k = k or cfg.RAG_N_RESULTS
         vs = self._managers[corpus].vectorstore
+        degradado = False
 
         try:
             resultados = vs.similarity_search_with_relevance_scores(pregunta, k=k)
-            relevantes = [(d, s) for d, s in resultados if s > cfg.RAG_SCORE_THRESHOLD]
-            # NOTA: fallback del sistema actual, conservado a proposito para que esta
-            # tarea sea refactor puro. Se retira en la Task 9.
-            if not relevantes:
-                relevantes = resultados
+            relevantes = filtrar_por_umbral(resultados, cfg.RAG_SCORE_THRESHOLD)
         except Exception as e:
-            # NOTA: segundo fallback del sistema actual (get_context_from_query lo
-            # tenia y se habia perdido al portar este metodo). Conservado a
-            # proposito igual que el de arriba: Task 9 decide sobre ambos. Si el
-            # calculo de score falla, se degrada a busqueda sin score en vez de
-            # propagar la excepcion. El score=0.0 de abajo es un centinela que
-            # significa "sin puntuar porque el scoring fallo", no "puntuado con
-            # cero" -- no confundir con un score real de 0.0.
+            # Fallback de excepcion: se CONSERVA (Ruling K) porque maneja un
+            # fallo real -- si el calculo de score revienta, degradar a
+            # busqueda sin score es mejor que propagar la excepcion. Lo unico
+            # que se corrige es que ahora es visible via `degradado`, en vez
+            # de silencioso. El score=0.0 de abajo es un centinela que
+            # significa "sin puntuar porque el scoring fallo", no "puntuado
+            # con cero" -- no confundir con un score real de 0.0.
             print(f"Error en busqueda de similitud: {e}")
-            relevantes = [(d, 0.0) for d in vs.similarity_search(pregunta, k=k)]
+            resultados = [(d, 0.0) for d in vs.similarity_search(pregunta, k=k)]
+            relevantes = resultados
+            degradado = True
 
         if not relevantes:
-            return RetrievalResult(hits=[], empty_reason="el indice no devolvio nada")
+            if degradado:
+                motivo = "fallo el calculo de relevancia y la busqueda de respaldo no encontro nada"
+            elif not resultados:
+                motivo = "el indice no devolvio nada"
+            else:
+                motivo = "ningun fragmento supero el umbral de relevancia"
+            return RetrievalResult(hits=[], empty_reason=motivo, degradado=degradado)
 
         hits = [
             Hit(
@@ -91,4 +114,4 @@ class Recuperador:
             )
             for d, s in relevantes
         ]
-        return RetrievalResult(hits=hits, empty_reason=None)
+        return RetrievalResult(hits=hits, empty_reason=None, degradado=degradado)

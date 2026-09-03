@@ -69,20 +69,22 @@ AGENT_CODE_REQUIRE_CONFIRM = os.getenv("AGENT_CODE_REQUIRE_CONFIRM", "true").low
 # ── Corpus ─────────────────────────────────────────────────────────────────────
 # Dos corpus con necesidades opuestas: las notas piden troceado semantico y
 # consultas vagas; el codigo pide respetar la sintaxis y acertar en tokens
-# exactos. Los pesos son los de la fusion por rango (ver services/fusion.py).
+# exactos.
+# NOTA: hasta la Task 6 este diccionario tambien llevaba "peso_denso" y
+# "peso_lexico" para la fusion RRF hibrida. Las Tasks 7-8 que la implementaban
+# se descartaron (spec Sec. 2b): el corpus `codigo` ya mide MRR=1.0 con
+# busqueda densa sola, sin margen que la hibrida pudiera mejorar. Esas claves
+# se retiran aqui por ser exactamente la "configuracion muerta" que el spec
+# Sec. 7.4 pide eliminar: nada las leia.
 CORPORA = {
     "notas": {
         "coleccion": "merlyn_notas",
         "chunk_size": 800,
         "chunk_overlap": 150,
-        "peso_denso": 0.7,
-        "peso_lexico": 0.3,
     },
     "codigo": {
         "coleccion": "merlyn_codigo",
         "chunk_size": 1500,
         "chunk_overlap": 200,
-        "peso_denso": 0.4,
-        "peso_lexico": 0.6,
     },
 }
