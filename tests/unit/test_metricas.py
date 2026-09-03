@@ -5,7 +5,7 @@ de rangos. Aqui se fija el rango de cada pregunta con un recuperador falso
 y se comparan los resultados contra valores calculados a mano, no contra
 lo que el codigo produzca.
 """
-from tests.eval.arnes import cargar_set_dorado, metricas
+from tests.eval.arnes import FACTOR_SOBRE_PESCA, cargar_set_dorado, metricas, recall_en_k
 
 PREGUNTAS_DORADAS = cargar_set_dorado()
 N = len(PREGUNTAS_DORADAS)
@@ -134,3 +134,87 @@ def test_detalle_trae_las_claves_requeridas():
     _, detalle = metricas(recuperador, k=5)
     for fila in detalle:
         assert set(fila.keys()) == {"pregunta", "corpus", "esperada", "recuperadas", "rango"}
+
+
+def test_pide_k_por_el_factor_de_sobre_pesca_no_k_a_secas():
+    """metricas() debe pedir k*FACTOR_SOBRE_PESCA chunks, no k, para poder
+    deduplicar a k documentos distintos incluso si varios chunks seguidos
+    pertenecen al mismo documento."""
+    k_pedidos = []
+
+    def recuperador(pregunta, corpus, k_pedido):
+        k_pedidos.append(k_pedido)
+        esperada = {e["pregunta"]: e["fuente_esperada"] for e in PREGUNTAS_DORADAS}[pregunta]
+        return [esperada] * k_pedido  # cualquier contenido vale, solo importa k_pedido
+
+    metricas(recuperador, k=5)
+
+    assert k_pedidos == [5 * FACTOR_SOBRE_PESCA] * N
+
+
+def test_documento_repetido_en_varios_chunks_no_infla_su_propio_rango():
+    """Caso real (Q9, 'como se invalida la cache entera'): el recuperador
+    devolvia ['cache.py', 'cache_lru.py', 'cache_lru.py', 'cache_lru.py',
+    'cache.py'] -- 5 slots mostrando solo 2 documentos distintos. cache.py
+    debe quedar en rango 1 (primera aparicion), no fallar ni desplazarse
+    por las repeticiones de cache_lru.py."""
+    pregunta = "como se invalida la cache entera"
+    assert any(e["pregunta"] == pregunta for e in PREGUNTAS_DORADAS)
+
+    def recuperador(preg, corpus, k_pedido):
+        # Repite el patron real observado, extendido a k_pedido chunks.
+        patron = ["cache.py", "cache_lru.py", "cache_lru.py", "cache_lru.py", "cache.py"]
+        return (patron * ((k_pedido // len(patron)) + 1))[:k_pedido]
+
+    resumen, detalle = metricas(recuperador, k=5)
+    fila = next(d for d in detalle if d["pregunta"] == pregunta)
+
+    assert fila["rango"] == 1
+    assert fila["recuperadas"] == ["cache.py", "cache_lru.py"]  # solo 2 fuentes distintas
+
+
+def test_documento_fragmentado_desplaza_el_rango_de_otro_sin_inflar_puestos():
+    """Caso real (Q3, 'presupuesto aprobado para la migracion'): 5 slots con
+    solo 4 documentos distintos porque uno de ellos ocupa 2 chunks seguidos.
+    La fuente esperada, en el ultimo puesto DISTINTO, debe quedar en rango 4,
+    no en rango 5 (que seria contar chunks, no documentos)."""
+    pregunta = "cual es el presupuesto aprobado para la migracion"
+    esperada = next(e["fuente_esperada"] for e in PREGUNTAS_DORADAS if e["pregunta"] == pregunta)
+
+    def recuperador(preg, corpus, k_pedido):
+        patron_chunks = [
+            "revision-presupuestos-ti.md",
+            "revision-presupuestos-ti.md",  # mismo documento, segundo chunk
+            "revision-presupuestos.md",
+            "gastos-formacion.md",
+            esperada,
+        ]
+        return (patron_chunks * ((k_pedido // len(patron_chunks)) + 1))[:k_pedido]
+
+    resumen, detalle = metricas(recuperador, k=5)
+    fila = next(d for d in detalle if d["pregunta"] == pregunta)
+
+    assert fila["recuperadas"] == [
+        "revision-presupuestos-ti.md",
+        "revision-presupuestos.md",
+        "gastos-formacion.md",
+        esperada,
+    ]
+    assert fila["rango"] == 4
+
+
+def test_recall_en_k_delega_en_metricas_y_coincide_con_recall_k():
+    """recall_en_k debe ser un unico bucle: su fraccion de aciertos tiene que
+    coincidir exactamente con resumen['recall_k'] de metricas() sobre el
+    mismo recuperador, para que ambas metricas no puedan divergir en silencio
+    tras el fix de deduplicacion."""
+    pregunta_afectada = PREGUNTAS_DORADAS[0]["pregunta"]
+    recuperador = _fabricar_recuperador({pregunta_afectada: None})
+
+    resumen, _ = metricas(recuperador, k=5)
+    recall, detalle_recall = recall_en_k(recuperador, k=5)
+
+    assert recall == resumen["recall_k"]
+    assert recall == (N - 1) / N
+    for fila in detalle_recall:
+        assert set(fila.keys()) == {"pregunta", "corpus", "esperada", "recuperadas", "acierto"}

@@ -15,6 +15,7 @@ hugging_models/
 
 # Vector database & chat history
 chroma_db/
+chroma_db_eval/
 
 # macOS metadata
 .DS_Store

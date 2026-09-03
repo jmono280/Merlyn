@@ -37,7 +37,13 @@ def main():
 
     for fila in detalle:
         rango = fila["rango"] if fila["rango"] is not None else "-"
-        print(f"rango {rango!s:<4} {fila['pregunta'][:45]:<45} -> {fila['esperada']}")
+        # "esperada=" y "recuperadas=" van explicitos: un guion (fallo) junto a
+        # un simple "->" se leia como si esa fuente SI se hubiera recuperado,
+        # cuando es precisamente la que falto.
+        print(
+            f"rango {rango!s:<4} [{fila['corpus']:>6}] {fila['pregunta'][:40]:<40} "
+            f"esperada={fila['esperada']:<32} recuperadas={fila['recuperadas'][:3]}"
+        )
 
     print()
     print(f"MRR@5    = {resumen['mrr']:.4f}   <- metrica primaria")

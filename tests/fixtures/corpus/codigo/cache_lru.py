@@ -30,7 +30,7 @@ class CacheLRU:
         return self._orden[clave]
 
     def vaciar(self):
-        """Elimina todas las entradas de la cache LRU."""
+        """Reinicia el orden de uso descartando el contenido acumulado por capacidad."""
         self._orden.clear()
 
     def tamano_actual(self):
