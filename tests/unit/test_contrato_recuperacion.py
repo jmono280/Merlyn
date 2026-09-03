@@ -1,0 +1,56 @@
+"""El contrato de recuperacion: fuentes preservadas y vacio explicito."""
+import pytest
+
+from src.services.retrieval import Hit, RetrievalResult, assemble_context, localizador
+
+
+def test_localizador_de_pdf_usa_pagina_en_base_1():
+    assert localizador({"page": 0, "source": "cv.pdf"}) == "p. 1"
+    assert localizador({"page": 4, "source": "cv.pdf"}) == "p. 5"
+
+
+def test_localizador_cae_a_indice_de_caracter_si_no_hay_pagina():
+    assert localizador({"start_index": 928}) == "car. 928"
+
+
+def test_localizador_vacio_si_no_hay_nada_util():
+    assert localizador({}) == ""
+
+
+def test_resultado_vacio_declara_el_motivo():
+    r = RetrievalResult(hits=[], empty_reason="nada supero el umbral")
+    assert r.hits == []
+    assert r.empty_reason == "nada supero el umbral"
+
+
+def test_resultado_con_hits_no_declara_motivo():
+    r = RetrievalResult(hits=[Hit("texto", "a.md", "", 0.5)], empty_reason=None)
+    assert r.empty_reason is None
+
+
+def test_contexto_numerado_incluye_fuente_de_cada_fragmento():
+    r = RetrievalResult(
+        hits=[
+            Hit("primer fragmento", "reunion.md", "", 0.9),
+            Hit("segundo fragmento", "cv.pdf", "p. 2", 0.4),
+        ],
+        empty_reason=None,
+    )
+    contexto = assemble_context(r)
+    assert "[1]" in contexto and "[2]" in contexto
+    assert "reunion.md" in contexto
+    assert "cv.pdf" in contexto and "p. 2" in contexto
+    assert "primer fragmento" in contexto
+
+
+def test_contexto_vacio_lo_dice_explicitamente():
+    """El prompt NUNCA debe recibir un contexto vacio silencioso."""
+    contexto = assemble_context(RetrievalResult(hits=[], empty_reason="sin resultados"))
+    assert "sin resultados" in contexto or "No se encontro" in contexto
+    assert contexto.strip() != ""
+
+
+def test_hit_es_inmutable():
+    h = Hit("t", "s", "l", 1.0)
+    with pytest.raises(Exception):
+        h.text = "otro"
