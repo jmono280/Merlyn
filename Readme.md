@@ -1,15 +1,10 @@
 # Merlyn 🤖
 
-Asistente de IA local con RAG (Retrieval-Augmented Generation), construido en Python. Permite chatear con modelos de IA (locales o en la nube) y darles contexto propio indexando tus documentos (PDF, DOCX, TXT, MD, CSV, JSON) en una base de datos vectorial.
+Asistente de IA local con RAG (Retrieval-Augmented Generation), construido en Python. Permite chatear con modelos de IA (locales o en la nube) y darles contexto propio indexando tus documentos y tu código en una base de datos vectorial.
 
-Tiene **dos interfaces** disponibles, ambas sobre la misma lógica de negocio:
+Interfaz única: **Streamlit** (`main.py`) — chat multi-conversación con historial persistente, gestión de documentos, agente con herramientas, citas de las fuentes recuperadas y panel de configuración editable desde la UI.
 
-| Interfaz | Archivo | Descripción |
-|---|---|---|
-| **Streamlit** | `main.py` | Chat multi-conversación con historial persistente, gestión de documentos, **agente con herramientas** y panel de configuración editable desde la UI. |
-| **NiceGUI** | `nicegui_app.py` | UI propia (web/escritorio), chat, documentos y configuración (sin la pestaña de agente todavía). |
-
-## Agente (LangGraph) — solo en Streamlit por ahora
+## Agente (LangGraph)
 
 La pestaña **"Agente"** de `main.py` añade un agente con herramientas (LangGraph `create_react_agent`), pensado para tareas repetitivas más allá de un chat con RAG simple:
 
@@ -29,18 +24,35 @@ Configurables desde el panel de "Configuración" o directamente en `src/.env` (`
 - **`huggingface`** — modelos `.gguf` locales (vía `llama-cpp-python`), buscados en la carpeta configurada en `HF_MODELS_PATH`.
 - **`openrouter`** — modelos en la nube vía la API de [OpenRouter](https://openrouter.ai) (requiere `OPENROUTER_API_KEY`).
 
+## Corpus
+
+Los documentos se enrutan a dos colecciones Chroma según la extensión del fichero (`src/services/troceado.py`):
+
+- **`codigo`** — `.py`, `.js`, `.ts`, `.java`, `.go`, `.rs`, `.rb`, `.php`, `.cpp`, `.c`, `.cs`. Colección `merlyn_codigo`. Troceado con `RecursiveCharacterTextSplitter.from_language(...)`, que respeta la sintaxis del lenguaje (`chunk_size=1500`, `chunk_overlap=200`).
+- **`notas`** — todo lo demás (PDF, DOCX, MD, TXT, CSV, JSON). Colección `merlyn_notas`. Troceado con `RecursiveCharacterTextSplitter` genérico (`chunk_size=800`, `chunk_overlap=150`).
+
+La recuperación es **densa únicamente** (por embeddings). Se consideró una alternativa que combinaba varias señales de búsqueda y se descartó: en el corpus de evaluación de código, la búsqueda densa sola ya alcanza MRR@5 = 1.0, sin margen que esa alternativa pudiera mejorar. Detalle y condiciones de esa decisión en `docs/superpowers/specs/2026-09-03-merlyn-rag-agente-design.md` (sección 2b).
+
+En la barra lateral de la pestaña Chatear eliges sobre qué corpus (uno o ambos) preguntas.
+
+**Nota sobre datos existentes.** Si ya tenías documentos indexados en la colección única anterior (`personal_asystant`), esos fragmentos no se migran automáticamente a `merlyn_notas`/`merlyn_codigo` — la migración requiere tu autorización explícita y todavía no se ha hecho. Con un `chroma_db/` heredado, las colecciones nuevas empiezan vacías: vuelve a subir tus documentos desde "Gestionar documentos" para que queden indexados en el esquema de dos corpus.
+
+## Recuperación y citas
+
+Cada respuesta del chat muestra, en un desplegable "📄 N fragmentos recuperados", la fuente y la ubicación (página del PDF o rango de caracteres) de cada fragmento usado como contexto — así se puede distinguir "recuperó mal" de "recuperó bien y el modelo respondió mal". Si nada supera el umbral de relevancia (`RAG_SCORE_THRESHOLD`), no se inventa contexto: la UI dice explícitamente que no encontró nada relevante, en vez de colar fragmentos sin filtrar como si fueran buenos.
+
 ## Estructura del proyecto
 
 ```
 Merlyn_2.0.1/
-├── main.py                     # App Streamlit
-├── nicegui_app.py               # App NiceGUI
+├── main.py                     # App Streamlit (única interfaz)
 ├── requirements.txt
 ├── documents/                   # PDFs/DOCX/TXT fuente para indexar en el RAG
 ├── chroma_db/                   # Base vectorial (Chroma) + historial de chat (SQLite)
 ├── hugging_models/               # Modelos .gguf locales (proveedor huggingface)
+├── tests/                        # Unitarias + evaluación de recuperación (ver "Pruebas")
 └── src/
-    ├── config.py                 # Carga variables de entorno (src/.env)
+    ├── config.py                 # Carga variables de entorno (src/.env) + CORPORA
     ├── .env                      # Configuración local (no versionar)
     ├── assets/                   # Avatares del chat
     ├── models/
@@ -49,21 +61,20 @@ Merlyn_2.0.1/
     ├── services/
     │   ├── llm_service.py         # build_chat_model() + LLMService (chat con RAG)
     │   ├── agent_service.py       # AgentService: agente LangGraph con herramientas
-    │   ├── vectors.py             # ChromaManager: RAG (embeddings, búsqueda, borrado)
+    │   ├── vectors.py             # ChromaManager: almacén (colecciones, alta, borrado)
+    │   ├── retrieval.py           # Recuperador, Hit, RetrievalResult, assemble_context
+    │   ├── ingest.py               # Carga, enrutado por extensión y troceado de documentos
+    │   ├── troceado.py             # corpus_para() / trocear(): enrutado y splitter por corpus
     │   └── history_db.py          # HistoryManager: conversaciones en SQLite
     ├── tools/
     │   ├── web_tools.py            # web_search / fetch_webpage para el agente
     │   └── system_tools.py         # run_python_sandboxed + propose_python_code
     ├── ui/
     │   ├── view.py                 # Componentes de UI reutilizables (Streamlit)
-    │   └── theme.py                # Tema/estilos (NiceGUI)
-    ├── utils/
-    │   ├── local_rag.py            # Carga e indexado de documentos
-    │   ├── web_extractor.py
-    │   └── print_in_color.py
-    └── test/
-        ├── test_chroma.py         # Smoke test de la capa RAG/Chroma
-        └── test_agent_service.py  # Smoke test del agente (RAG tool)
+    │   └── chat.py                 # on_message, show_chat_history
+    └── utils/
+        ├── web_extractor.py
+        └── print_in_color.py
 ```
 
 ## Requisitos
@@ -111,32 +122,29 @@ ollama pull nomic-embed-text-v2-moe
 ## Comandos de ejecución
 
 ```bash
-# Interfaz Streamlit
 streamlit run main.py
-
-# Interfaz NiceGUI
-python nicegui_app.py
 ```
 
 ## Pruebas
 
-Smoke test de la capa RAG/ChromaDB (sin levantar ninguna UI):
+Batería completa (las unitarias no necesitan Ollama):
 
-```bash
-python -m src.test.test_chroma
-```
+    .venv/bin/python -m pytest tests/ -v
 
-Smoke test del agente (usa `AGENT_TEST_MODEL`, por defecto `llama3.2`):
+Evaluación de calidad de recuperación (requiere Ollama en marcha):
 
-```bash
-python -m src.test.test_agent_service
-```
+    .venv/bin/python -m tests.eval.medir
+
+Imprime `MRR@5` (métrica primaria), `recall@1` y `recall@5` (guardia de
+regresión) sobre un corpus fijo de 15 preguntas (`tests/golden/retrieval.yaml`).
+Los resultados históricos están en `docs/superpowers/evals/`: cualquier cambio
+en la recuperación debe compararse contra ellos.
 
 ## Gestión de documentos (RAG)
 
-Desde la pestaña "Gestionar documentos" de cualquiera de las dos interfaces puedes:
+Desde la pestaña "Gestionar documentos" puedes:
 
-- Subir archivos (PDF, DOCX, TXT, MD, CSV, JSON) para indexarlos en ChromaDB.
+- Subir archivos (código o notas: PDF, DOCX, TXT, MD, CSV, JSON) para indexarlos en el corpus correspondiente.
 - Ver el listado de fuentes ya indexadas y el número de fragmentos (chunks).
 - Eliminar una fuente individual de la base vectorial.
 - Reindexar o resetear la base de datos completa.
@@ -149,5 +157,4 @@ El historial se persiste en SQLite (`chroma_db/chat_history.db`), soporta múlti
 
 - Autenticación de usuarios.
 - Resumen automático de mensajes antiguos del historial (activable por flag), conservando fecha/hora del resumen.
-
-pkill -f "streamlit run main.py"
+- Fiabilidad del agente: filtro por capacidad `tools`, sonda en tiempo de ejecución, timeouts por herramienta y retirada de configuración muerta (`tavily`, `AGENT_CODE_REQUIRE_CONFIRM`, `Context Size`) — ver `docs/superpowers/specs/2026-09-03-merlyn-rag-agente-design.md`, sección 7.
