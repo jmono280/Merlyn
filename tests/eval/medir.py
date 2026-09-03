@@ -1,12 +1,12 @@
-"""Ejecuta la evaluacion e imprime recall@5. Requiere Ollama en marcha.
+"""Ejecuta la evaluacion e imprime MRR@5 (primaria), recall@1 y recall@5.
 
-Uso: .venv/bin/python -m tests.eval.medir
+Requiere Ollama en marcha. Uso: .venv/bin/python -m tests.eval.medir
 """
 import warnings
 
 warnings.filterwarnings("ignore")
 
-from tests.eval.arnes import indexar_corpus_de_prueba, recall_en_k  # noqa: E402
+from tests.eval.arnes import indexar_corpus_de_prueba, metricas  # noqa: E402
 
 
 def construir_recuperador_actual(managers):
@@ -33,14 +33,16 @@ def construir_recuperador_actual(managers):
 
 def main():
     managers = indexar_corpus_de_prueba()
-    recall, detalle = recall_en_k(construir_recuperador_actual(managers), k=5)
+    resumen, detalle = metricas(construir_recuperador_actual(managers), k=5)
 
     for fila in detalle:
-        marca = "OK  " if fila["acierto"] else "FALLO"
-        print(f"{marca} [{fila['corpus']:>6}] {fila['pregunta'][:52]:<52} -> {fila['recuperadas'][:3]}")
+        rango = fila["rango"] if fila["rango"] is not None else "-"
+        print(f"rango {rango!s:<4} {fila['pregunta'][:45]:<45} -> {fila['esperada']}")
 
     print()
-    print(f"recall@5 = {recall:.2%}  ({sum(f['acierto'] for f in detalle)}/{len(detalle)})")
+    print(f"MRR@5    = {resumen['mrr']:.4f}   <- metrica primaria")
+    print(f"recall@1 = {resumen['recall_1']:.2%}")
+    print(f"recall@5 = {resumen['recall_k']:.2%}  (guardia de regresion)")
 
 
 if __name__ == "__main__":

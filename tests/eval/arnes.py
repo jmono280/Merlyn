@@ -61,3 +61,43 @@ def recall_en_k(recuperador, k=5):
             "acierto": acerto,
         })
     return aciertos / len(detalle), detalle
+
+
+def metricas(recuperador, k=5):
+    """Calcula MRR@k, recall@1 y recall@k a partir de una sola pasada de rangos.
+
+    El rango es la posicion (base 1) de la fuente esperada dentro de las
+    recuperadas, o None si no aparece. MRR es la metrica primaria: mide el
+    ORDEN, que es lo que cambian el troceado por corpus, la fusion hibrida y
+    la calibracion del umbral. recall@k se conserva solo como guardia de
+    regresion: ya esta en su techo y no puede subir.
+    """
+    detalle = []
+    for entrada in cargar_set_dorado():
+        fuentes = recuperador(entrada["pregunta"], entrada["corpus"], k)
+        recuperadas = fuentes[:k]
+        try:
+            rango = recuperadas.index(entrada["fuente_esperada"]) + 1
+        except ValueError:
+            rango = None
+        detalle.append({
+            "pregunta": entrada["pregunta"],
+            "corpus": entrada["corpus"],
+            "esperada": entrada["fuente_esperada"],
+            "recuperadas": recuperadas,
+            "rango": rango,
+        })
+
+    n = len(detalle)
+    # 0.0 explicito cuando rango es None: evita dividir por cero y dice
+    # con claridad que una fuente ausente no aporta nada al MRR.
+    suma_inversos = sum((1.0 / fila["rango"]) if fila["rango"] else 0.0 for fila in detalle)
+    aciertos_rango_1 = sum(1 for fila in detalle if fila["rango"] == 1)
+    aciertos_en_k = sum(1 for fila in detalle if fila["rango"] is not None)
+
+    resumen = {
+        "mrr": suma_inversos / n,
+        "recall_1": aciertos_rango_1 / n,
+        "recall_k": aciertos_en_k / n,
+    }
+    return resumen, detalle
