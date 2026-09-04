@@ -167,8 +167,14 @@ def test_no_queda_el_parche_cosmetico_del_json_crudo():
     """La sonda impide cargar un modelo que devuelve JSON crudo.
 
     Detectar la cadena a posteriori trataba el sintoma y enmascararia
-    cualquier fallo nuevo bajo un mensaje generico.
+    cualquier fallo nuevo bajo un mensaje generico. Se comprueban dos
+    cosas distintas y ninguna es redundante con la otra: que no quede el
+    mecanismo de deteccion (`startswith`) y que no quede el mensaje de
+    aviso que mostraba al usuario, con sus tildes reales -- una
+    reintroduccion del mismo aviso con otra forma de detectarlo (una
+    regex, por ejemplo) no tocaria "startswith" pero si dejaria este
+    texto, y esta asercion la seguiria cazando.
     """
     fuente = (RAIZ / "main.py").read_text(encoding="utf-8")
     assert "startswith" not in fuente, "queda deteccion de JSON crudo en main.py"
-    assert "no genero un tool_call valido" not in fuente
+    assert "no generó un tool_call válido" not in fuente
