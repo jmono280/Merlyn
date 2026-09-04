@@ -1,6 +1,8 @@
 import bs4
 from langchain_community.document_loaders import WebBaseLoader
 
+import src.config as cfg
+
 
 class HTMLContentExtractor:
     def __init__(self, base_url):
@@ -21,7 +23,7 @@ class HTMLContentExtractor:
         return loader.load()
 
 
-def extrac_from_website(url, strainer=None):
+def extrac_from_website(url, strainer=None, timeout=None):
     """
     Extract relevant content from a web page.
 
@@ -31,11 +33,22 @@ def extrac_from_website(url, strainer=None):
             se parsea la página completa — el default anterior (hardcodeado a
             las clases CSS de un blog de demo) devolvía contenido casi vacío
             en cualquier otro sitio.
+        timeout (int, optional): segundos para la petición HTTP. Por defecto
+            cfg.AGENT_TOOL_TIMEOUT. Sin esto, una web lenta colgaba al agente
+            indefinidamente: AGENT_RUN_TIMEOUT solo se comprueba entre pasos
+            del grafo, nunca dentro de uno. Esto acota la petición HTTP, no
+            garantiza la interrupción: Python no puede matar un hilo colgado
+            a nivel C.
 
     Returns:
         list: List of documents containing extracted content
     """
-    loader = WebBaseLoader(web_paths=(url,), bs_kwargs={"parse_only": strainer} if strainer else {})
+    segundos = timeout if timeout is not None else cfg.AGENT_TOOL_TIMEOUT
+    loader = WebBaseLoader(
+        web_paths=(url,),
+        bs_kwargs={"parse_only": strainer} if strainer else {},
+        requests_kwargs={"timeout": segundos},
+    )
     return loader.load()
 
 
