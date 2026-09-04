@@ -161,3 +161,14 @@ def test_main_de_medir_no_usa_la_replica_historica():
     fuente_main = inspect.getsource(medir.main)
     assert "construir_recuperador_baseline_historico" not in fuente_main
     assert "construir_recuperador_actual" in fuente_main or "_constructor_segun_argv" in fuente_main
+
+
+def test_no_queda_el_parche_cosmetico_del_json_crudo():
+    """La sonda impide cargar un modelo que devuelve JSON crudo.
+
+    Detectar la cadena a posteriori trataba el sintoma y enmascararia
+    cualquier fallo nuevo bajo un mensaje generico.
+    """
+    fuente = (RAIZ / "main.py").read_text(encoding="utf-8")
+    assert "startswith" not in fuente, "queda deteccion de JSON crudo en main.py"
+    assert "no genero un tool_call valido" not in fuente

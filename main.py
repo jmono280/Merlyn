@@ -451,22 +451,7 @@ def main():
                                     }),
                                 )
                             elif kind == "AIMessage":
-                                content = last.content or ""
-                                # Algunos modelos locales (confirmado con llama3.2 en este
-                                # entorno) fallan ocasionalmente en emitir un tool_call
-                                # estructurado y en su lugar devuelven el intento como texto
-                                # JSON crudo. Evita mostrar ese JSON como si fuera la
-                                # respuesta final.
-                                if content.strip().startswith("{") and '"name"' in content:
-                                    status.write("⚠️ El modelo intentó llamar a una herramienta pero no generó un tool_call válido.")
-                                    final_answer = (
-                                        "⚠️ El modelo intentó usar una herramienta pero no generó "
-                                        "una llamada válida (limitación conocida de algunos modelos "
-                                        "locales al usar tool-calling). Intenta reformular la "
-                                        "pregunta o probar de nuevo."
-                                    )
-                                else:
-                                    final_answer = content
+                                final_answer = last.content or ""
                         status.update(
                             label="Timeout" if timed_out else "Listo",
                             state="error" if timed_out else "complete",
