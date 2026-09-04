@@ -328,10 +328,26 @@ def main():
             agent_actions = agent_view.show_model_selection(
                 is_model_loaded=is_agent_loaded,
                 loaded_model_name=loaded_agent_model,
+                solo_con_tools=True,
             )
 
         if agent_actions["load"]:
             with st.sidebar:
+                with st.spinner("Comprobando que el modelo usa herramientas..."):
+                    from src.services.sonda import probar_tool_calling
+                    sonda = probar_tool_calling(
+                        agent_view._current_provider, agent_view._current_model_name
+                    )
+                if not sonda.soporta:
+                    st.error(
+                        f"**{agent_view._current_model_name} no emite llamadas a herramientas.**\n\n"
+                        f"{sonda.detalle}\n\n"
+                        "El agente no funcionaria con este modelo: declararia usar sus "
+                        "herramientas sin llegar a hacerlo. Prueba con otro, por ejemplo "
+                        "llama3.2."
+                    )
+                    st.stop()
+                st.caption(f"✅ Sonda superada en {sonda.segundos:.1f}s — {sonda.detalle}")
                 with st.spinner("Cargando agente..."):
                     st.session_state.agent_service = AgentService(
                         provider=agent_view._current_provider,

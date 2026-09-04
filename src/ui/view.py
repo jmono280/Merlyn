@@ -20,8 +20,14 @@ class View:
         self._context_size: float = None
         self._current_provider: str = cfg.LLM_PROVIDER
 
-    def show_model_selection(self, is_model_loaded: bool = False, loaded_model_name: str = None) -> dict:
-        """Muestra los controles de configuración del modelo (sin expander — se llama desde dentro de uno)."""
+    def show_model_selection(self, is_model_loaded: bool = False, loaded_model_name: str = None,
+                             solo_con_tools: bool = False) -> dict:
+        """Muestra los controles de configuración del modelo (sin expander — se llama desde dentro de uno).
+
+        `solo_con_tools`: si True, la lista se filtra a los modelos que
+        declaran la capacidad 'tools' (ver src.models.capacidades). Lo usa
+        la pestaña Agente; la pestaña Chatear no lo necesita porque un
+        modelo de chat sin herramientas es perfectamente valido ahi."""
         _providers = ["ollama", "huggingface", "openrouter"]
         _provider_index = _providers.index(self._current_provider) if self._current_provider in _providers else 0
         self._current_provider = st.radio(
@@ -31,7 +37,14 @@ class View:
             horizontal=True,
         )
 
-        available_models = self._model_manager.get_available_models(self._current_provider)
+        available_models = self._model_manager.get_available_models(
+            self._current_provider, solo_con_tools=solo_con_tools
+        )
+        if solo_con_tools and self._current_provider == "ollama" and not available_models:
+            st.warning(
+                "Ningun modelo de Ollama declara la capacidad 'tools'. "
+                "Descarga uno que la soporte, por ejemplo: ollama pull llama3.2"
+            )
 
         if self._current_provider == "ollama":
             selected_model = st.selectbox(

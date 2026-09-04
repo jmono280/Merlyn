@@ -125,6 +125,17 @@ def test_medir_usa_recuperador_real(monkeypatch):
     )
 
 
+def test_la_pestana_agente_filtra_por_capacidad_y_sondea():
+    """El filtro barato y la sonda cara tienen que estar los dos conectados.
+
+    Uno solo no basta: el filtro deja pasar modelos que declaran 'tools' sin
+    usarlas, y la sonda sola gastaria una llamada por cada modelo listado.
+    """
+    fuente = (RAIZ / "main.py").read_text(encoding="utf-8")
+    assert "solo_con_tools=True" in fuente
+    assert "probar_tool_calling" in fuente
+
+
 def test_main_de_medir_no_usa_la_replica_historica():
     """El cuerpo de main() (la ruta que se ejecuta por defecto con
     `.venv/bin/python -m tests.eval.medir`) no debe nombrar la replica
