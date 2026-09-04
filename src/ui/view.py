@@ -17,7 +17,6 @@ class View:
         self._current_model_name: str = None
         self._current_temperature: float = None
         self._max_history: int = None
-        self._context_size: float = None
         self._current_provider: str = cfg.LLM_PROVIDER
 
     def show_model_selection(self, is_model_loaded: bool = False, loaded_model_name: str = None,
@@ -76,14 +75,6 @@ class View:
         MAX_HISTORY = st.number_input(
             "Max History", min_value=1, max_value=10, value=cfg.DEFAULT_MAX_HISTORY, step=1
         )
-        CONTEXT_SIZE = st.number_input(
-            "Context Size",
-            min_value=1024,
-            max_value=16384,
-            value=cfg.DEFAULT_CONTEXT_SIZE,
-            step=1024,
-        )
-
         # `not selected_model` cubre tanto None (nada elegido, p.ej. lista
         # filtrada vacia) como "" (custom_model de OpenRouter borrado tras
         # escribirlo): sin esto el boton quedaba activo y pulsarlo llamaba a
@@ -104,7 +95,6 @@ class View:
             self._current_model_name = selected_model
             self._current_temperature = float(params)
             self._max_history = int(MAX_HISTORY)
-            self._context_size = float(CONTEXT_SIZE)
 
         return {"load": load_button, "unload": unload_button}
 

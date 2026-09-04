@@ -534,9 +534,8 @@ def main():
             agent_tool_timeout = st.number_input("Timeout por herramienta en segundos (AGENT_TOOL_TIMEOUT)", min_value=5, max_value=300, value=cfg.AGENT_TOOL_TIMEOUT, step=5)
             agent_run_timeout = st.number_input("Timeout total de ejecución en segundos (AGENT_RUN_TIMEOUT)", min_value=10, max_value=600, value=cfg.AGENT_RUN_TIMEOUT, step=10)
             agent_max_chars = st.number_input("Máx. caracteres por resultado de herramienta (AGENT_MAX_OUTPUT_CHARS)", min_value=500, max_value=50000, value=cfg.AGENT_MAX_OUTPUT_CHARS, step=500)
-            web_search_provider = st.selectbox("Proveedor de búsqueda web (WEB_SEARCH_PROVIDER)", options=["ddgs", "tavily"], index=["ddgs", "tavily"].index(cfg.WEB_SEARCH_PROVIDER) if cfg.WEB_SEARCH_PROVIDER in ["ddgs", "tavily"] else 0)
+            st.caption("Proveedor de búsqueda web: `ddgs` (único implementado).")
             agent_code_mode = st.selectbox("Modo de ejecución de código (AGENT_CODE_TOOL_MODE)", options=["disabled", "python_subprocess"], index=["disabled", "python_subprocess"].index(cfg.AGENT_CODE_TOOL_MODE) if cfg.AGENT_CODE_TOOL_MODE in ["disabled", "python_subprocess"] else 0)
-            agent_code_confirm = st.checkbox("Exigir confirmación manual antes de ejecutar código (AGENT_CODE_REQUIRE_CONFIRM)", value=cfg.AGENT_CODE_REQUIRE_CONFIRM)
             if agent_code_mode != "disabled":
                 st.warning("⚠️ La ejecución de código corre con los permisos del sistema operativo del usuario. No hay sandbox de filesystem/red.")
 
@@ -556,9 +555,7 @@ def main():
             _save_cfg("AGENT_TOOL_TIMEOUT", int(agent_tool_timeout))
             _save_cfg("AGENT_RUN_TIMEOUT", int(agent_run_timeout))
             _save_cfg("AGENT_MAX_OUTPUT_CHARS", int(agent_max_chars))
-            _save_cfg("WEB_SEARCH_PROVIDER", web_search_provider)
             _save_cfg("AGENT_CODE_TOOL_MODE", agent_code_mode)
-            _save_cfg("AGENT_CODE_REQUIRE_CONFIRM", agent_code_confirm)
             st.success("✅ Configuración guardada correctamente.")
 
 

@@ -43,7 +43,6 @@ LLAMACPP_N_GPU_LAYERS   = int(os.getenv("LLAMACPP_N_GPU_LAYERS", 35))
 # UI — valores por defecto del sidebar
 DEFAULT_TEMPERATURE  = float(os.getenv("DEFAULT_TEMPERATURE", 0.8))
 DEFAULT_MAX_HISTORY  = int(os.getenv("DEFAULT_MAX_HISTORY", 2))
-DEFAULT_CONTEXT_SIZE = int(os.getenv("DEFAULT_CONTEXT_SIZE", 8192))
 
 # OpenRouter
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
@@ -66,11 +65,11 @@ AGENT_MAX_ITERATIONS   = int(os.getenv("AGENT_MAX_ITERATIONS", 10))
 AGENT_TOOL_TIMEOUT     = int(os.getenv("AGENT_TOOL_TIMEOUT", 30))       # por-tool, segundos
 AGENT_RUN_TIMEOUT      = int(os.getenv("AGENT_RUN_TIMEOUT", 120))       # pared completa, segundos
 AGENT_MAX_OUTPUT_CHARS = int(os.getenv("AGENT_MAX_OUTPUT_CHARS", 8000))
-WEB_SEARCH_PROVIDER    = os.getenv("WEB_SEARCH_PROVIDER", "ddgs")       # ddgs | tavily
-TAVILY_API_KEY         = os.getenv("TAVILY_API_KEY", "")
+WEB_SEARCH_PROVIDER    = os.getenv("WEB_SEARCH_PROVIDER", "ddgs")       # unico proveedor implementado
 # python_subprocess | disabled — desactivado por defecto, opt-in real (ver Readme/riesgos)
 AGENT_CODE_TOOL_MODE   = os.getenv("AGENT_CODE_TOOL_MODE", "disabled")
-AGENT_CODE_REQUIRE_CONFIRM = os.getenv("AGENT_CODE_REQUIRE_CONFIRM", "true").lower() == "true"
+# La confirmacion manual antes de ejecutar codigo es siempre obligatoria y
+# no es configurable (ver el aviso junto a code_exec en la barra lateral).
 
 # ── Corpus ─────────────────────────────────────────────────────────────────────
 # Dos corpus con necesidades opuestas: las notas piden troceado semantico y
