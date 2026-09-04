@@ -659,7 +659,7 @@ comprueba entre pasos del grafo, nunca dentro de uno."
 - Consumes: el filtro y la sonda de las Tasks 1-3.
 - Produces: nada nuevo; retira código.
 
-**Por qué ahora y no antes:** hoy `main.py` detecta que la respuesta empieza por `{` y contiene `"name"`, y la sustituye por un aviso. Eso trata el síntoma. Con el filtro y la sonda en su sitio, un modelo que devuelve JSON crudo no llega siquiera a cargarse, así que la rama es código muerto que oculta cualquier fallo nuevo con un mensaje genérico.
+**Por qué ahora y no antes:** hoy `main.py` detecta que la respuesta empieza por `{` y contiene `"name"`, y la sustituye por un aviso. Eso trata el síntoma. Con el filtro y la sonda en su sitio, un modelo que falla de forma *sistemática* en emitir tool_calls (el caso real, qwen2.5-coder:7b) no llega siquiera a cargarse. **Corrección posterior (revisión final de la rama):** eso no cubre un fallo *ocasional* de un modelo por lo demás capaz -- el caso que motivó el parche original, atribuido a llama3.2 -- porque la sonda es una sola llamada, no una garantía sobre toda una conversación. Se acepta esa brecha: retirar el parche deja de tratar el síntoma, a cambio de que, si el fallo ocasional ocurre, el usuario vea el texto crudo como si fuera la respuesta.
 
 - [ ] **Step 1: Escribir el test que falla**
 
@@ -667,7 +667,9 @@ Añadir a `tests/unit/test_capas.py`:
 
 ```python
 def test_no_queda_el_parche_cosmetico_del_json_crudo():
-    """La sonda impide cargar un modelo que devuelve JSON crudo.
+    """El filtro y la sonda paran un fallo sistematico (el caso real:
+    qwen2.5-coder:7b), no uno ocasional de un modelo por lo demas capaz
+    (ver correccion mas arriba, anadida en la revision final de la rama).
 
     Detectar la cadena a posteriori trataba el sintoma y enmascararia
     cualquier fallo nuevo bajo un mensaje generico.

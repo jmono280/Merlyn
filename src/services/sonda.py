@@ -24,10 +24,19 @@ class ResultadoSonda:
     la construccion es barata y el numero lo domina la inferencia; con
     proveedores que cargan pesos locales (p.ej. `huggingface` con un
     `.gguf`) la construccion puede dominar el tiempo total y el numero
-    reportado no es comparable entre proveedores sin ese matiz."""
+    reportado no es comparable entre proveedores sin ese matiz.
+
+    `se_ejecuto` distingue las dos causas de `soporta=False` que el resto
+    de este dataclass no puede separar por si solo: True si la llamada al
+    modelo se hizo y respondio (soporta puede seguir siendo False porque
+    no emitio un tool_call), False si la sonda ni siquiera pudo hacer la
+    llamada (excepcion de red, timeout, proveedor mal configurado). Un
+    llamador no debe presentar "este modelo no sabe usar herramientas" en
+    el segundo caso: no se llego a comprobar nada sobre el modelo."""
     soporta: bool
     detalle: str
     segundos: float
+    se_ejecuto: bool
 
 
 @tool
@@ -76,6 +85,7 @@ def probar_tool_calling(provider: str, model_name: str, modelo=None) -> Resultad
             soporta=False,
             detalle=f"La sonda no pudo ejecutarse: {type(e).__name__}: {e}",
             segundos=time.time() - inicio,
+            se_ejecuto=False,
         )
 
     segundos = time.time() - inicio
@@ -91,6 +101,7 @@ def probar_tool_calling(provider: str, model_name: str, modelo=None) -> Resultad
             soporta=True,
             detalle=f"Emitio un tool_call a '{nombre}'.",
             segundos=segundos,
+            se_ejecuto=True,
         )
 
     if llamadas:
@@ -101,6 +112,7 @@ def probar_tool_calling(provider: str, model_name: str, modelo=None) -> Resultad
                 f"(no es una lista ni una tupla): {llamadas!r}"
             ),
             segundos=segundos,
+            se_ejecuto=True,
         )
 
     contenido = str(getattr(respuesta, "content", ""))[:200]
@@ -111,4 +123,5 @@ def probar_tool_calling(provider: str, model_name: str, modelo=None) -> Resultad
             f"{contenido!r}"
         ),
         segundos=segundos,
+        se_ejecuto=True,
     )

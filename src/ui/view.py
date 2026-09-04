@@ -40,10 +40,27 @@ class View:
             self._current_provider, solo_con_tools=solo_con_tools
         )
         if solo_con_tools and self._current_provider == "ollama" and not available_models:
-            st.warning(
-                "Ningun modelo de Ollama declara la capacidad 'tools'. "
-                "Descarga uno que la soporte, por ejemplo: ollama pull llama3.2"
+            # Lista filtrada vacia por dos motivos muy distintos: o bien
+            # Ollama respondio con modelos pero ninguno declara 'tools', o
+            # bien no se pudo listar ningun modelo (servicio caido,
+            # `ollama` no encontrado). Solo el primero justifica el aviso
+            # sobre la capacidad 'tools'; en el segundo, ese aviso seria
+            # falso en las dos afirmaciones que hace (no se consulto
+            # metadato alguno, y `ollama pull` tampoco va a funcionar).
+            modelos_sin_filtrar = self._model_manager.get_available_models(
+                self._current_provider, solo_con_tools=False
             )
+            if modelos_sin_filtrar:
+                st.warning(
+                    "Ningún modelo de Ollama declara la capacidad 'tools'. "
+                    "Descarga uno que la soporte, por ejemplo: ollama pull llama3.2"
+                )
+            else:
+                st.warning(
+                    "No se pudo listar ningún modelo de Ollama. Puede que el "
+                    "servicio no esté en marcha: comprueba `ollama serve` y "
+                    "que `ollama list` responda."
+                )
 
         if self._current_provider == "ollama":
             selected_model = st.selectbox(

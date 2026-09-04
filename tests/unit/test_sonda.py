@@ -99,6 +99,38 @@ def test_mide_el_tiempo_empleado():
 def test_el_resultado_es_inmutable():
     import dataclasses
     import pytest
-    r = ResultadoSonda(True, "x", 1.0)
+    r = ResultadoSonda(True, "x", 1.0, True)
     with pytest.raises(dataclasses.FrozenInstanceError):
         r.soporta = False
+
+
+def test_se_ejecuto_es_true_cuando_el_modelo_respondio_sin_tool_call():
+    """soporta=False por texto plano (qwen2.5-coder) es un resultado real
+    de la sonda, no un fallo en ejecutarla: se_ejecuto debe ser True para
+    que el llamador no confunda "no sabe usar herramientas" con "no se
+    pudo comprobar"."""
+    r = probar_tool_calling("ollama", "da-igual", modelo=_ModeloDoble(_RespuestaSinToolCall()))
+    assert r.soporta is False
+    assert r.se_ejecuto is True
+
+
+def test_se_ejecuto_es_false_cuando_la_llamada_revienta():
+    """Una excepcion de red/timeout/config impide que la sonda compruebe
+    nada sobre el modelo: se_ejecuto debe ser False para que el llamador
+    no le achaque al modelo una incapacidad que no se llego a observar."""
+    doble = _ModeloDoble(excepcion=RuntimeError("conexion rechazada"))
+    r = probar_tool_calling("ollama", "da-igual", modelo=doble)
+    assert r.soporta is False
+    assert r.se_ejecuto is False
+
+
+def test_se_ejecuto_es_true_cuando_hay_tool_call_estructurado():
+    r = probar_tool_calling("ollama", "da-igual", modelo=_ModeloDoble(_RespuestaConToolCall()))
+    assert r.se_ejecuto is True
+
+
+def test_se_ejecuto_es_true_cuando_tool_calls_tiene_forma_inesperada():
+    r = probar_tool_calling(
+        "ollama", "da-igual", modelo=_ModeloDoble(_RespuestaConToolCallsComoDict())
+    )
+    assert r.se_ejecuto is True

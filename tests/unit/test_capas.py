@@ -164,7 +164,15 @@ def test_main_de_medir_no_usa_la_replica_historica():
 
 
 def test_no_queda_el_parche_cosmetico_del_json_crudo():
-    """La sonda impide cargar un modelo que devuelve JSON crudo.
+    """El filtro y la sonda paran a un modelo que falla de forma
+    sistematica en emitir tool_calls (el caso real: qwen2.5-coder:7b, que
+    devuelve el JSON como texto en cada llamada). No cubren un fallo
+    ocasional de un modelo por lo demas capaz -- el caso que motivo el
+    parche original, atribuido a llama3.2 -- porque la sonda es una sola
+    llamada, no una garantia sobre toda una conversacion (ver
+    src/services/sonda.py). Esa brecha se acepta a cambio de dejar de
+    tratar el sintoma: si ocurre, el usuario vera el texto crudo como si
+    fuera la respuesta.
 
     Detectar la cadena a posteriori trataba el sintoma y enmascararia
     cualquier fallo nuevo bajo un mensaje generico. Se comprueban dos

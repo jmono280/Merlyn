@@ -12,9 +12,9 @@ La pestaña **"Agente"** de `main.py` añade un agente con herramientas (LangGra
 - **`web_search`** / **`fetch_webpage`** — búsqueda web (`ddgs`, sin API key) y lectura de páginas completas.
 - **`code_exec`** (opt-in, desactivado por defecto vía `AGENT_CODE_TOOL_MODE=disabled`) — el agente solo *propone* código Python; nunca lo ejecuta por su cuenta. La ejecución real corre en un subproceso aparte, con un `env` restringido (sin tus API keys) y un timeout, y **solo se dispara si confirmas manualmente en la UI** (botón "▶️ Ejecutar" / "✖️ Cancelar").
 
-**Importante — no todos los modelos de Ollama soportan tool-calling estructurado.** Se confirmó que `llama3.2` funciona correctamente; `qwen2.5-coder:7b` no dispara `tool_calls` reales en este entorno (devuelve el JSON como texto plano). Si el agente "no usa" sus herramientas, prueba con otro modelo.
+**Importante — no todos los modelos de Ollama soportan tool-calling estructurado.** Se confirmó que `llama3.2` funciona correctamente; `qwen2.5-coder:7b` no dispara `tool_calls` reales en este entorno (devuelve el JSON como texto plano). La pestaña Agente ya filtra la lista de modelos a los que declaran la capacidad `tools` y, al cargar uno, hace una sonda en tiempo de ejecución que comprueba que emite un `tool_call` de verdad — un modelo que falla de forma sistemática ya no llega a cargarse. Eso no cubre un fallo ocasional de un modelo por lo demás capaz en medio de una conversación real: si lo notas, prueba con otro modelo.
 
-Ajustes disponibles en "Configuración → 🤖 Agente": `AGENT_MAX_ITERATIONS`, `AGENT_TOOL_TIMEOUT` (por herramienta), `AGENT_RUN_TIMEOUT` (ejecución completa), `AGENT_MAX_OUTPUT_CHARS`, `WEB_SEARCH_PROVIDER`, `AGENT_CODE_TOOL_MODE`, `AGENT_CODE_REQUIRE_CONFIRM`.
+Ajustes disponibles en "Configuración → 🤖 Agente": `AGENT_MAX_ITERATIONS`, `AGENT_TOOL_TIMEOUT` (por herramienta), `AGENT_RUN_TIMEOUT` (ejecución completa), `AGENT_MAX_OUTPUT_CHARS`, `AGENT_CODE_TOOL_MODE`.
 
 ## Proveedores de modelos soportados
 
@@ -57,10 +57,12 @@ Merlyn_2.0.1/
     ├── assets/                   # Avatares del chat
     ├── models/
     │   ├── model.py               # ModelManager: lista modelos por proveedor
+    │   ├── capacidades.py         # declara_tools()/filtrar_por_tools(): filtro por capacidad 'tools' (Ollama)
     │   └── query.py
     ├── services/
     │   ├── llm_service.py         # build_chat_model() + LLMService (chat con RAG)
     │   ├── agent_service.py       # AgentService: agente LangGraph con herramientas
+    │   ├── sonda.py                # probar_tool_calling(): sonda en tiempo de ejecución de tool_calls reales
     │   ├── vectors.py             # ChromaManager: almacén (colecciones, alta, borrado)
     │   ├── retrieval.py           # Recuperador, Hit, RetrievalResult, assemble_context
     │   ├── ingest.py               # Carga, enrutado por extensión y troceado de documentos
@@ -127,7 +129,12 @@ streamlit run main.py
 
 ## Pruebas
 
-Batería completa (las unitarias no necesitan Ollama):
+Batería rápida, no necesita Ollama en marcha (marca `ollama` excluida):
+
+    .venv/bin/python -m pytest tests/ -m "not ollama" -q
+
+Batería completa, incluye una prueba de integración marcada `@pytest.mark.ollama`
+que sí necesita un servidor Ollama accesible:
 
     .venv/bin/python -m pytest tests/ -v
 
@@ -157,4 +164,3 @@ El historial se persiste en SQLite (`chroma_db/chat_history.db`), soporta múlti
 
 - Autenticación de usuarios.
 - Resumen automático de mensajes antiguos del historial (activable por flag), conservando fecha/hora del resumen.
-- Fiabilidad del agente: filtro por capacidad `tools`, sonda en tiempo de ejecución, timeouts por herramienta y retirada de configuración muerta (`tavily`, `AGENT_CODE_REQUIRE_CONFIRM`, `Context Size`) — ver `docs/superpowers/specs/2026-09-03-merlyn-rag-agente-design.md`, sección 7.

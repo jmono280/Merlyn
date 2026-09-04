@@ -11,16 +11,23 @@ from src.ui.view import View
 
 
 class _ModelManagerFalso:
-    """Doble de ModelManager: devuelve una lista fija y registra cada
-    llamada a get_available_models (provider, solo_con_tools)."""
+    """Doble de ModelManager: devuelve una lista fija segun solo_con_tools
+    y registra cada llamada a get_available_models (provider,
+    solo_con_tools).
 
-    def __init__(self, modelos):
+    `modelos_sin_filtro` distingue, para el aviso de lista vacia, "Ollama
+    listo algo pero el filtro lo vacio" de "Ollama no listo nada": por
+    defecto es igual a `modelos` (el caso comun en los tests que no
+    ejercitan esa distincion)."""
+
+    def __init__(self, modelos, modelos_sin_filtro=None):
         self._modelos = modelos
+        self._modelos_sin_filtro = modelos if modelos_sin_filtro is None else modelos_sin_filtro
         self.llamadas = []
 
     def get_available_models(self, provider, solo_con_tools=False):
         self.llamadas.append((provider, solo_con_tools))
-        return self._modelos
+        return self._modelos if solo_con_tools else self._modelos_sin_filtro
 
 
 def _parchear_streamlit(monkeypatch, *, provider="ollama", selected_model="algun-modelo"):
@@ -71,16 +78,36 @@ def test_sin_el_argumento_no_se_reenvia_como_true(monkeypatch):
 
 def test_aviso_de_lista_vacia_salta_con_filtro_activo_ollama_y_lista_vacia(monkeypatch):
     """Las tres condiciones a la vez: solo_con_tools=True, proveedor
-    ollama, lista resultante vacia. Es el caso que deja al usuario sin
-    ningun modelo elegible y necesita saber por que."""
+    ollama, lista filtrada vacia -- pero Ollama si listo modelos (solo
+    que ninguno declara 'tools'). Es el caso que deja al usuario sin
+    ningun modelo elegible y necesita saber por que; la version sin
+    filtrar no vacia es lo que distingue este caso del siguiente test."""
     avisos, _ = _parchear_streamlit(monkeypatch, selected_model=None)
-    mm = _ModelManagerFalso([])
+    mm = _ModelManagerFalso([], modelos_sin_filtro=["qwen2.5-coder"])
     v = View(mm)
 
     v.show_model_selection(solo_con_tools=True)
 
     assert len(avisos) == 1
     assert "tools" in avisos[0]
+
+
+def test_aviso_dice_que_ollama_no_listo_nada_si_la_lista_sin_filtrar_tambien_esta_vacia(monkeypatch):
+    """Lista filtrada vacia Y lista sin filtrar vacia: no se consulto
+    ningun metadato de capacidad porque no habia ningun modelo que
+    consultar (Ollama caido, `ollama` no encontrado, ningun modelo
+    descargado). El aviso de "ningun modelo declara tools" seria falso en
+    sus dos afirmaciones aqui -- no debe aparecer -- y en su lugar debe
+    decir algo cierto sobre no poder listar modelos."""
+    avisos, _ = _parchear_streamlit(monkeypatch, selected_model=None)
+    mm = _ModelManagerFalso([], modelos_sin_filtro=[])
+    v = View(mm)
+
+    v.show_model_selection(solo_con_tools=True)
+
+    assert len(avisos) == 1
+    assert "tools" not in avisos[0]
+    assert "Ollama" in avisos[0]
 
 
 def test_aviso_no_salta_si_el_filtro_esta_desactivado_aunque_la_lista_venga_vacia(monkeypatch):
