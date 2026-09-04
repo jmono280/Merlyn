@@ -80,11 +80,26 @@ def probar_tool_calling(provider: str, model_name: str, modelo=None) -> Resultad
 
     segundos = time.time() - inicio
     llamadas = getattr(respuesta, "tool_calls", None)
-    if llamadas:
+    # Se valida el continente (lista/tupla) ademas del contenido (el primer
+    # elemento, ver _nombre_de_la_llamada): un dict u otro objeto truthy en
+    # tool_calls es indexable por clave, no por posicion, y `llamadas[0]`
+    # sobre el reventaria. Es la tercera vez en este plan que una forma no
+    # prevista se cuela por dar por buena la forma esperada sin comprobarla.
+    if isinstance(llamadas, (list, tuple)) and llamadas:
         nombre = _nombre_de_la_llamada(llamadas[0])
         return ResultadoSonda(
             soporta=True,
             detalle=f"Emitio un tool_call a '{nombre}'.",
+            segundos=segundos,
+        )
+
+    if llamadas:
+        return ResultadoSonda(
+            soporta=False,
+            detalle=(
+                "El atributo tool_calls vino con una forma inesperada "
+                f"(no es una lista ni una tupla): {llamadas!r}"
+            ),
             segundos=segundos,
         )
 

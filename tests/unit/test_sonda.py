@@ -20,6 +20,13 @@ class _RespuestaConToolCallMalformado:
     content = ""
 
 
+class _RespuestaConToolCallsComoDict:
+    """tool_calls es un dict, no una lista/tupla -- el continente en si
+    viene con una forma inesperada, no solo su primer elemento."""
+    tool_calls = {"name": "_sonda_eco"}
+    content = ""
+
+
 class _ModeloDoble:
     """Imita lo justo de un BaseChatModel: bind_tools() e invoke()."""
     def __init__(self, respuesta=None, excepcion=None):
@@ -65,6 +72,17 @@ def test_no_revienta_si_el_tool_call_no_trae_name():
     )
     assert r.soporta is True
     assert isinstance(r.detalle, str) and r.detalle
+
+
+def test_no_soporta_si_tool_calls_no_es_una_lista_ni_tupla():
+    """El continente importa tanto como el elemento: un tool_calls truthy
+    que no es lista/tupla (p.ej. un dict) no es indexable por posicion y no
+    debe tratarse como si trajera un tool_call real."""
+    r = probar_tool_calling(
+        "ollama", "da-igual", modelo=_ModeloDoble(_RespuestaConToolCallsComoDict())
+    )
+    assert r.soporta is False
+    assert "tool_calls" in r.detalle
 
 
 def test_la_sonda_vincula_exactamente_una_herramienta():
