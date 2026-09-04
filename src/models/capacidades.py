@@ -22,9 +22,9 @@ def declara_tools(modelo: str) -> bool:
     """
     try:
         info = ollama.show(modelo)
+        return "tools" in (getattr(info, "capabilities", None) or [])
     except Exception:
         return False
-    return "tools" in (getattr(info, "capabilities", None) or [])
 
 
 def filtrar_por_tools(modelos: list) -> list:

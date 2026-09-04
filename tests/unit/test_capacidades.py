@@ -41,6 +41,18 @@ def test_declara_tools_tolera_capabilities_ausente(monkeypatch):
     assert capacidades.declara_tools("viejo") is False
 
 
+def test_declara_tools_tolera_capabilities_no_iterable_bool(monkeypatch):
+    """capabilities presente pero malformado (bool en vez de lista): fallar cerrado."""
+    monkeypatch.setattr(capacidades.ollama, "show", lambda m: _RespuestaFalsa(True))
+    assert capacidades.declara_tools("raro") is False
+
+
+def test_declara_tools_tolera_capabilities_no_iterable_entero(monkeypatch):
+    """capabilities presente pero malformado (entero en vez de lista): fallar cerrado."""
+    monkeypatch.setattr(capacidades.ollama, "show", lambda m: _RespuestaFalsa(7))
+    assert capacidades.declara_tools("raro") is False
+
+
 def test_filtrar_conserva_el_orden_y_solo_los_capaces(monkeypatch):
     _falsear_show(monkeypatch, {
         "a": ["completion", "tools"],
