@@ -22,7 +22,13 @@ def declara_tools(modelo: str) -> bool:
     """
     try:
         info = ollama.show(modelo)
-        return "tools" in (getattr(info, "capabilities", None) or [])
+        capacidades_declaradas = getattr(info, "capabilities", None)
+        # Una cadena no es una lista de capacidades aunque contenga la palabra
+        # "tools": "in" sobre un str busca subcadena, no elemento, y dejaria
+        # pasar valores como "sin-tools". Solo una coleccion de verdad cuenta.
+        if not isinstance(capacidades_declaradas, (list, tuple, set)):
+            return False
+        return "tools" in capacidades_declaradas
     except Exception:
         return False
 

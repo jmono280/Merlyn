@@ -53,6 +53,21 @@ def test_declara_tools_tolera_capabilities_no_iterable_entero(monkeypatch):
     assert capacidades.declara_tools("raro") is False
 
 
+def test_declara_tools_false_si_capabilities_es_una_cadena_sin_la_palabra(monkeypatch):
+    """Una cadena no es una lista de capacidades: fallar cerrado."""
+    monkeypatch.setattr(capacidades.ollama, "show", lambda m: _RespuestaFalsa("sin-tools"))
+    assert capacidades.declara_tools("raro") is False
+
+
+def test_declara_tools_false_si_capabilities_es_la_cadena_tools(monkeypatch):
+    """Contraintuitivo a proposito: "tools" (str) no es ["tools"] (list). 'in'
+    sobre un str busca subcadena, no elemento, y dejaria pasar cualquier
+    modelo cuyos metadatos vinieran malformados como texto en vez de lista.
+    """
+    monkeypatch.setattr(capacidades.ollama, "show", lambda m: _RespuestaFalsa("tools"))
+    assert capacidades.declara_tools("raro") is False
+
+
 def test_filtrar_conserva_el_orden_y_solo_los_capaces(monkeypatch):
     _falsear_show(monkeypatch, {
         "a": ["completion", "tools"],
