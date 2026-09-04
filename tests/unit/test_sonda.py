@@ -1,0 +1,68 @@
+"""Sonda de tool-calling. No habla con Ollama: se inyecta un modelo doble."""
+from src.services.sonda import ResultadoSonda, probar_tool_calling
+
+
+class _RespuestaConToolCall:
+    tool_calls = [{"name": "_sonda_eco", "args": {"valor": "ok"}, "id": "1"}]
+    content = ""
+
+
+class _RespuestaSinToolCall:
+    tool_calls = []
+    content = '{"name": "_sonda_eco", "arguments": {"valor": "ok"}}'
+
+
+class _ModeloDoble:
+    """Imita lo justo de un BaseChatModel: bind_tools() e invoke()."""
+    def __init__(self, respuesta=None, excepcion=None):
+        self._respuesta = respuesta
+        self._excepcion = excepcion
+        self.herramientas_recibidas = None
+
+    def bind_tools(self, herramientas):
+        self.herramientas_recibidas = herramientas
+        return self
+
+    def invoke(self, _mensaje):
+        if self._excepcion:
+            raise self._excepcion
+        return self._respuesta
+
+
+def test_soporta_cuando_llega_un_tool_call_estructurado():
+    r = probar_tool_calling("ollama", "da-igual", modelo=_ModeloDoble(_RespuestaConToolCall()))
+    assert r.soporta is True
+    assert "_sonda_eco" in r.detalle
+
+
+def test_no_soporta_cuando_devuelve_el_json_como_texto():
+    """El fallo real de qwen2.5-coder: JSON plano en vez de tool_call."""
+    r = probar_tool_calling("ollama", "da-igual", modelo=_ModeloDoble(_RespuestaSinToolCall()))
+    assert r.soporta is False
+    assert "_sonda_eco" in r.detalle  # el detalle muestra lo que devolvio
+
+
+def test_no_soporta_si_la_llamada_revienta():
+    doble = _ModeloDoble(excepcion=RuntimeError("conexion rechazada"))
+    r = probar_tool_calling("ollama", "da-igual", modelo=doble)
+    assert r.soporta is False
+    assert "conexion rechazada" in r.detalle
+
+
+def test_la_sonda_vincula_exactamente_una_herramienta():
+    doble = _ModeloDoble(_RespuestaConToolCall())
+    probar_tool_calling("ollama", "da-igual", modelo=doble)
+    assert len(doble.herramientas_recibidas) == 1
+
+
+def test_mide_el_tiempo_empleado():
+    r = probar_tool_calling("ollama", "da-igual", modelo=_ModeloDoble(_RespuestaConToolCall()))
+    assert r.segundos >= 0.0
+
+
+def test_el_resultado_es_inmutable():
+    import dataclasses
+    import pytest
+    r = ResultadoSonda(True, "x", 1.0)
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        r.soporta = False
