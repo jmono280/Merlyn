@@ -18,6 +18,13 @@ from src.services.llm_service import build_chat_model
 
 @dataclass(frozen=True)
 class ResultadoSonda:
+    """`segundos` mide desde el inicio de `probar_tool_calling`: si no se
+    inyecta `modelo`, incluye tanto la construccion del modelo
+    (`build_chat_model`) como la inferencia, no solo esta ultima. Con Ollama
+    la construccion es barata y el numero lo domina la inferencia; con
+    proveedores que cargan pesos locales (p.ej. `huggingface` con un
+    `.gguf`) la construccion puede dominar el tiempo total y el numero
+    reportado no es comparable entre proveedores sin ese matiz."""
     soporta: bool
     detalle: str
     segundos: float
@@ -29,8 +36,31 @@ def _sonda_eco(valor: str) -> str:
     return valor
 
 
+def _nombre_de_la_llamada(llamada) -> str:
+    """Extrae el nombre de una tool_call de forma tolerante.
+
+    `tool_calls[0]` deberia ser un dict con clave 'name' (el contrato
+    `ToolCall` de LangChain), pero esta funcion no confia en que todo
+    modelo lo respete: una forma inesperada debe describirse, no reventar
+    la sonda con un KeyError o TypeError.
+    """
+    if isinstance(llamada, dict) and "name" in llamada:
+        return str(llamada["name"])
+    return f"(forma inesperada de tool_call: {llamada!r})"
+
+
 def probar_tool_calling(provider: str, model_name: str, modelo=None) -> ResultadoSonda:
     """Pide al modelo que llame a una herramienta trivial y comprueba si lo hace.
+
+    Es una heuristica de una sola llamada, no una garantia. Que la sonda
+    pase demuestra que el modelo PUEDE emitir un tool_call estructurado ante
+    un encargo trivial y explicito, no que lo haga de forma fiable a lo
+    largo de una conversacion real, con varias herramientas disponibles o
+    bajo un system prompt cargado. Que la sonda falle tampoco prueba
+    necesariamente una incapacidad del modelo para usar herramientas: una
+    excepcion de red, un timeout o un proveedor mal configurado producen el
+    mismo `soporta=False` que una negativa real a emitir un tool_call
+    estructurado (el campo `detalle` es lo que permite distinguirlos).
 
     modelo: doble inyectable para los tests. Si se omite, se construye el real.
     """
@@ -51,9 +81,10 @@ def probar_tool_calling(provider: str, model_name: str, modelo=None) -> Resultad
     segundos = time.time() - inicio
     llamadas = getattr(respuesta, "tool_calls", None)
     if llamadas:
+        nombre = _nombre_de_la_llamada(llamadas[0])
         return ResultadoSonda(
             soporta=True,
-            detalle=f"Emitio un tool_call a '{llamadas[0]['name']}'.",
+            detalle=f"Emitio un tool_call a '{nombre}'.",
             segundos=segundos,
         )
 

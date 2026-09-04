@@ -12,6 +12,14 @@ class _RespuestaSinToolCall:
     content = '{"name": "_sonda_eco", "arguments": {"valor": "ok"}}'
 
 
+class _RespuestaConToolCallMalformado:
+    """tool_calls no vacio pero sin la clave 'name' -- forma inesperada,
+    ajena al contrato ToolCall de LangChain, pero que un modelo real
+    podria devolver."""
+    tool_calls = [{"args": {"valor": "ok"}, "id": "1"}]
+    content = ""
+
+
 class _ModeloDoble:
     """Imita lo justo de un BaseChatModel: bind_tools() e invoke()."""
     def __init__(self, respuesta=None, excepcion=None):
@@ -47,6 +55,16 @@ def test_no_soporta_si_la_llamada_revienta():
     r = probar_tool_calling("ollama", "da-igual", modelo=doble)
     assert r.soporta is False
     assert "conexion rechazada" in r.detalle
+
+
+def test_no_revienta_si_el_tool_call_no_trae_name():
+    """Un tool_calls no vacio cuyo primer elemento no tiene 'name' no debe
+    lanzar KeyError/TypeError: debe degradar a un detalle descrito."""
+    r = probar_tool_calling(
+        "ollama", "da-igual", modelo=_ModeloDoble(_RespuestaConToolCallMalformado())
+    )
+    assert r.soporta is True
+    assert isinstance(r.detalle, str) and r.detalle
 
 
 def test_la_sonda_vincula_exactamente_una_herramienta():
