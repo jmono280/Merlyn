@@ -126,10 +126,20 @@ def test_medir_usa_recuperador_real(monkeypatch):
 
 
 def test_la_pestana_agente_filtra_por_capacidad_y_sondea():
-    """El filtro barato y la sonda cara tienen que estar los dos conectados.
+    """Red estructural, no prueba de comportamiento.
 
-    Uno solo no basta: el filtro deja pasar modelos que declaran 'tools' sin
-    usarlas, y la sonda sola gastaria una llamada por cada modelo listado.
+    Solo comprueba que las cadenas 'solo_con_tools=True' y
+    'probar_tool_calling' siguen presentes en main.py. Eso es deliberadamente
+    debil en ambas direcciones: un refactor que preserve el comportamiento
+    pero mueva este bloque a otro modulo lo haria fallar sin motivo, y una
+    rotura del cableado que conserve las cadenas literales (p.ej. invertir
+    los argumentos de probar_tool_calling, o calcular el flag desde una
+    variable que da False) lo dejaria pasar igual. Se conserva solo como red
+    contra un borrado accidental de la pieza entera -- las pruebas de
+    comportamiento reales (que el filtro se reenvie de verdad a
+    get_available_models, que el aviso de lista vacia salte en la condicion
+    correcta, que el boton de carga se deshabilite sin modelo seleccionado)
+    viven en tests/unit/test_view.py.
     """
     fuente = (RAIZ / "main.py").read_text(encoding="utf-8")
     assert "solo_con_tools=True" in fuente

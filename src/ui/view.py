@@ -84,7 +84,12 @@ class View:
             step=1024,
         )
 
-        load_disabled = is_model_loaded and (selected_model == loaded_model_name)
+        # `not selected_model` cubre tanto None (nada elegido, p.ej. lista
+        # filtrada vacia) como "" (custom_model de OpenRouter borrado tras
+        # escribirlo): sin esto el boton quedaba activo y pulsarlo llamaba a
+        # la sonda con model_name=None, mostrando un error desconcertante
+        # sobre un modelo llamado "None" en vez de pedir elegir uno.
+        load_disabled = not selected_model or (is_model_loaded and selected_model == loaded_model_name)
         load_button = st.button("🚀 Cargar Modelo", use_container_width=True, disabled=load_disabled)
 
         unload_button = False
