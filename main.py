@@ -491,11 +491,14 @@ def main():
             with col1:
                 if st.button("▶️ Ejecutar", use_container_width=True, type="primary"):
                     with st.spinner("Ejecutando..."):
-                        result = run_python_sandboxed(st.session_state.pending_code_proposal)
+                        result, directorio_ejecucion = run_python_sandboxed(
+                            st.session_state.pending_code_proposal
+                        )
                     history_db.save_message(
                         agent_conv_id,
                         "assistant",
-                        f"**Resultado de la ejecución confirmada:**\n```\n{result}\n```",
+                        f"**Resultado de la ejecución confirmada** (directorio: `{directorio_ejecucion}`):\n"
+                        f"```\n{result}\n```",
                     )
                     st.session_state.pending_code_proposal = None
                     st.rerun()
