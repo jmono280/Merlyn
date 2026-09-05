@@ -30,25 +30,42 @@ class _ModelManagerFalso:
         return self._modelos if solo_con_tools else self._modelos_sin_filtro
 
 
-def _parchear_streamlit(monkeypatch, *, provider="ollama", selected_model="algun-modelo"):
+def _parchear_streamlit(
+    monkeypatch,
+    *,
+    provider="ollama",
+    selected_model="algun-modelo",
+    memoria_sistema=(9.8, 14.7),
+    modelos_cargados=(),
+):
     """Sustituye las funciones de streamlit que usa show_model_selection por
-    dobles deterministas. Devuelve (avisos, botones): avisos acumula los
-    mensajes pasados a st.warning; botones acumula (label, disabled) de
-    cada llamada a st.button, en orden."""
+    dobles deterministas. Devuelve (avisos, botones, capciones): avisos
+    acumula los mensajes pasados a st.warning; botones acumula (label,
+    disabled) de cada llamada a st.button, en orden; capciones acumula el
+    texto de cada st.caption, en orden (Feature 1: RAM y modelos cargados).
+
+    Tambien parchea src.utils.recursos (memoria_sistema/modelos_cargados)
+    para no tocar el sistema real ni Ollama real desde estos tests: mismo
+    motivo por el que test_recursos.py falsea ollama.ps directamente."""
     avisos = []
     botones = []
+    capciones = []
     monkeypatch.setattr(view_mod.st, "radio", lambda *a, **k: provider)
     monkeypatch.setattr(view_mod.st, "selectbox", lambda *a, **k: selected_model)
     monkeypatch.setattr(view_mod.st, "text_input", lambda *a, **k: "0.8")
     monkeypatch.setattr(view_mod.st, "number_input", lambda *a, **k: k.get("value", 1))
     monkeypatch.setattr(view_mod.st, "warning", lambda msg: avisos.append(msg))
+    monkeypatch.setattr(view_mod.st, "caption", lambda msg: capciones.append(msg))
+    monkeypatch.setattr(view_mod.recursos, "memoria_sistema", lambda: memoria_sistema)
+    modelos_cargados_valor = None if modelos_cargados is None else list(modelos_cargados)
+    monkeypatch.setattr(view_mod.recursos, "modelos_cargados", lambda: modelos_cargados_valor)
 
     def fake_button(label, **kwargs):
         botones.append((label, kwargs.get("disabled", False)))
         return False
 
     monkeypatch.setattr(view_mod.st, "button", fake_button)
-    return avisos, botones
+    return avisos, botones, capciones
 
 
 def test_solo_con_tools_true_se_reenvia_a_get_available_models(monkeypatch):
@@ -82,7 +99,7 @@ def test_aviso_de_lista_vacia_salta_con_filtro_activo_ollama_y_lista_vacia(monke
     que ninguno declara 'tools'). Es el caso que deja al usuario sin
     ningun modelo elegible y necesita saber por que; la version sin
     filtrar no vacia es lo que distingue este caso del siguiente test."""
-    avisos, _ = _parchear_streamlit(monkeypatch, selected_model=None)
+    avisos, _, _ = _parchear_streamlit(monkeypatch, selected_model=None)
     mm = _ModelManagerFalso([], modelos_sin_filtro=["qwen2.5-coder"])
     v = View(mm)
 
@@ -99,7 +116,7 @@ def test_aviso_dice_que_ollama_no_listo_nada_si_la_lista_sin_filtrar_tambien_est
     descargado). El aviso de "ningun modelo declara tools" seria falso en
     sus dos afirmaciones aqui -- no debe aparecer -- y en su lugar debe
     decir algo cierto sobre no poder listar modelos."""
-    avisos, _ = _parchear_streamlit(monkeypatch, selected_model=None)
+    avisos, _, _ = _parchear_streamlit(monkeypatch, selected_model=None)
     mm = _ModelManagerFalso([], modelos_sin_filtro=[])
     v = View(mm)
 
@@ -114,7 +131,7 @@ def test_aviso_no_salta_si_el_filtro_esta_desactivado_aunque_la_lista_venga_vaci
     """Una lista vacia por otro motivo (Ollama caido, ningun modelo
     instalado) no debe disparar el aviso de 'ningun modelo declara tools'
     cuando ni siquiera se pidio el filtro -- seria un diagnostico falso."""
-    avisos, _ = _parchear_streamlit(monkeypatch, selected_model=None)
+    avisos, _, _ = _parchear_streamlit(monkeypatch, selected_model=None)
     mm = _ModelManagerFalso([])
     v = View(mm)
 
@@ -128,7 +145,7 @@ def test_aviso_no_salta_para_huggingface_aunque_la_lista_venga_vacia(monkeypatch
     tiene metadatos que filtrar; no debe aparecer para huggingface aunque
     la lista este vacia y el filtro este activo (ahi no filtra nada, ver
     test_model_manager_no_filtra_proveedores_sin_metadatos)."""
-    avisos, _ = _parchear_streamlit(monkeypatch, provider="huggingface", selected_model=None)
+    avisos, _, _ = _parchear_streamlit(monkeypatch, provider="huggingface", selected_model=None)
     mm = _ModelManagerFalso([])
     v = View(mm)
 
@@ -142,7 +159,7 @@ def test_boton_cargar_deshabilitado_si_no_hay_modelo_seleccionado(monkeypatch):
     (selected_model=None). Sin esta proteccion el boton seguia habilitado
     y pulsarlo llamaba a la sonda con model_name=None, mostrando un error
     desconcertante sobre un modelo llamado 'None'."""
-    _, botones = _parchear_streamlit(monkeypatch, selected_model=None)
+    _, botones, _ = _parchear_streamlit(monkeypatch, selected_model=None)
     mm = _ModelManagerFalso([])
     v = View(mm)
 
@@ -155,7 +172,7 @@ def test_boton_cargar_deshabilitado_si_no_hay_modelo_seleccionado(monkeypatch):
 def test_boton_cargar_habilitado_si_hay_modelo_seleccionado_y_no_esta_cargado(monkeypatch):
     """La correccion del hallazgo anterior no debe deshabilitar el boton en
     el caso normal: hay un modelo seleccionado y ninguno cargado todavia."""
-    _, botones = _parchear_streamlit(monkeypatch, selected_model="llama3.2")
+    _, botones, _ = _parchear_streamlit(monkeypatch, selected_model="llama3.2")
     mm = _ModelManagerFalso(["llama3.2"])
     v = View(mm)
 
@@ -163,3 +180,86 @@ def test_boton_cargar_habilitado_si_hay_modelo_seleccionado_y_no_esta_cargado(mo
 
     cargar = [disabled for (label, disabled) in botones if "Cargar" in label]
     assert cargar == [False]
+
+
+def test_muestra_ram_disponible_y_total(monkeypatch):
+    """Feature 1: la primera linea informa cuanta RAM libre hay sobre el
+    total, tal como la especifico el usuario: '9.8 GB libres de 14.7 GB'."""
+    _, _, capciones = _parchear_streamlit(monkeypatch, memoria_sistema=(9.8, 14.7))
+    v = View(_ModelManagerFalso(["llama3.2"]))
+
+    v.show_model_selection()
+
+    ram = [c for c in capciones if "RAM" in c]
+    assert ram == ["🧠 RAM: 9.8 GB libres de 14.7 GB"]
+
+
+def test_sin_modelos_cargados_lo_dice_explicitamente(monkeypatch):
+    """modelos_cargados() == [] significa que se pregunto a Ollama y no
+    hay ninguno cargado: no es lo mismo que no haber podido preguntar."""
+    _, _, capciones = _parchear_streamlit(monkeypatch, modelos_cargados=[])
+    v = View(_ModelManagerFalso(["llama3.2"]))
+
+    v.show_model_selection()
+
+    ollama_caption = [c for c in capciones if c.startswith("📦")]
+    assert ollama_caption == ["📦 Ollama: sin modelos cargados"]
+
+
+def test_lista_los_modelos_cargados_con_su_tamano(monkeypatch):
+    _, _, capciones = _parchear_streamlit(
+        monkeypatch,
+        modelos_cargados=[("llama3.2", 2.6), ("llama3.1:8b", 5.6)],
+    )
+    v = View(_ModelManagerFalso(["llama3.2"]))
+
+    v.show_model_selection()
+
+    ollama_caption = [c for c in capciones if c.startswith("📦")]
+    assert ollama_caption == ["📦 Ollama: llama3.2 (2.6 GB) · llama3.1:8b (5.6 GB)"]
+
+
+def test_ollama_inalcanzable_no_lanza_y_lo_dice_sin_afirmar_que_no_hay_modelos(monkeypatch):
+    """None (fallo cerrado de recursos.modelos_cargados) debe traducirse en
+    un mensaje legible que reconozca que no se pudo consultar -- nunca en
+    una excepcion, y nunca en la misma frase que 'sin modelos cargados',
+    que afirmaria algo que no se sabe."""
+    _, _, capciones = _parchear_streamlit(monkeypatch, modelos_cargados=None)
+    v = View(_ModelManagerFalso(["llama3.2"]))
+
+    v.show_model_selection()
+
+    ollama_caption = [c for c in capciones if c.startswith("📦")]
+    assert len(ollama_caption) == 1
+    assert ollama_caption[0] != "📦 Ollama: sin modelos cargados"
+    assert ollama_caption[0].strip() != "📦 Ollama:"
+
+
+def test_ram_y_modelos_se_muestran_entre_el_selector_y_el_boton_de_cargar(monkeypatch):
+    """Posicion exigida por el diseno: despues del selectbox de modelo y
+    antes del boton 'Cargar Modelo'."""
+    eventos = []
+    _, botones, capciones = _parchear_streamlit(monkeypatch, selected_model="llama3.2")
+    monkeypatch.setattr(
+        view_mod.st, "selectbox", lambda *a, **k: (eventos.append("selectbox"), "llama3.2")[1]
+    )
+    monkeypatch.setattr(
+        view_mod.st, "caption", lambda msg: (eventos.append("caption"), capciones.append(msg))
+    )
+
+    def fake_button(label, **kwargs):
+        eventos.append(f"button:{label}")
+        botones.append((label, kwargs.get("disabled", False)))
+        return False
+
+    monkeypatch.setattr(view_mod.st, "button", fake_button)
+    v = View(_ModelManagerFalso(["llama3.2"]))
+
+    v.show_model_selection()
+
+    indice_selectbox = eventos.index("selectbox")
+    indice_cargar = eventos.index("button:🚀 Cargar Modelo")
+    indices_caption = [i for i, e in enumerate(eventos) if e == "caption"]
+    assert len(indices_caption) == 2
+    assert indice_selectbox < min(indices_caption)
+    assert max(indices_caption) < indice_cargar

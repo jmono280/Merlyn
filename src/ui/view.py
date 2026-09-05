@@ -6,6 +6,7 @@ from src.models.query import Query
 from typing import List, Dict, Optional
 from src.services.ingest import add_documents
 from src.services.vectors import ChromaManager
+from src.utils import recursos
 
 
 
@@ -87,6 +88,27 @@ class View:
             )
             if custom_model:
                 selected_model = custom_model
+
+        # Visor de RAM y modelos cargados (Feature 1): nace de un cuelgue real
+        # en el que Ollama mantuvo dos modelos cargados a la vez y el sistema
+        # empezo a hacer swap. Un numero de RAM libre no lo hubiera evitado;
+        # ver que modelos estan cargados si, asi que se muestra siempre, no
+        # solo cuando algo va mal.
+        disponible_gb, total_gb = recursos.memoria_sistema()
+        st.caption(f"🧠 RAM: {disponible_gb:.1f} GB libres de {total_gb:.1f} GB")
+
+        modelos = recursos.modelos_cargados()
+        if modelos is None:
+            # None (no []) es la senal de "no se pudo preguntar a Ollama",
+            # distinta de "se pregunto y no hay ninguno" (ver
+            # src/utils/recursos.py). Decirlo tal cual evita afirmar algo
+            # que no se sabe.
+            st.caption("📦 Ollama: no se pudo consultar los modelos cargados")
+        elif not modelos:
+            st.caption("📦 Ollama: sin modelos cargados")
+        else:
+            texto_modelos = " · ".join(f"{nombre} ({tamano:.1f} GB)" for nombre, tamano in modelos)
+            st.caption(f"📦 Ollama: {texto_modelos}")
 
         params = st.text_input("Temperatura:", value=str(cfg.DEFAULT_TEMPERATURE))
         MAX_HISTORY = st.number_input(
