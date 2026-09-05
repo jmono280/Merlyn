@@ -81,6 +81,21 @@ class AgentService:
             from src.tools.corpus_tools import build_search_history_tool
             from src.services.history_db import HistoryManager
             tools.append(build_search_history_tool(HistoryManager()))
+        if "leer_fichero" in enabled_tools and cfg.AGENT_FILES_ROOT:
+            # Igual que code_exec: la tool solo se construye si hay una raiz
+            # configurada. Sin raiz, build_read_file_tool devuelve None y no
+            # se registra nada -- nunca "todo el filesystem por defecto".
+            from src.tools.file_tools import build_read_file_tool
+            leer_fichero_tool = build_read_file_tool(cfg.AGENT_FILES_ROOT)
+            if leer_fichero_tool is not None:
+                tools.append(leer_fichero_tool)
+        if "guardar_nota" in enabled_tools:
+            # Solo se registra la tool de PROPUESTA (no escribe nada). La
+            # escritura real (guardar_nota_en_disco) se dispara desde main.py
+            # tras confirmacion manual del usuario, nunca automaticamente
+            # dentro de este grafo -- mismo patron que code_exec.
+            from src.tools.note_tools import build_propose_note_tool
+            tools.append(build_propose_note_tool())
         return tools
 
     def stream_steps(self, query_text: str, chat_history_messages: list):

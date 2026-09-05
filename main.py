@@ -6,6 +6,8 @@ from src.models.model import ModelManager
 from src.services.llm_service import LLMService
 from src.services.agent_service import AgentService, history_to_messages
 from src.tools.system_tools import run_python_sandboxed
+from src.tools.note_tools import guardar_nota_en_disco
+import src.services.ingest as ingest
 from src.ui.view import View, QueryChatForm
 import time
 from src.ui.chat import on_message, show_chat_history, etiqueta_score
@@ -284,6 +286,8 @@ def main():
             st.session_state.agent_service = None
         if "pending_code_proposal" not in st.session_state:
             st.session_state.pending_code_proposal = None
+        if "pending_note_proposal" not in st.session_state:
+            st.session_state.pending_note_proposal = None
 
         # Conversación dedicada del agente (kind="agent"), separada de las
         # conversaciones de "Chatear" — así el sidebar de Conversaciones y
@@ -309,7 +313,7 @@ def main():
         st.sidebar.markdown("**🛠️ Herramientas del agente**")
         selected_tools = st.sidebar.multiselect(
             "Herramientas habilitadas",
-            options=["rag", "web_search", "web_fetch", "code_exec", "listar_documentos", "buscar_en_historial"],
+            options=["rag", "web_search", "web_fetch", "code_exec", "listar_documentos", "buscar_en_historial", "leer_fichero", "guardar_nota"],
             default=["rag", "web_search", "web_fetch"],
             label_visibility="collapsed",
             key="agent_tool_multiselect",
@@ -322,6 +326,17 @@ def main():
                 "⚠️ code_exec ejecuta Python real con los permisos del sistema "
                 "operativo (sin sandbox de filesystem/red). Cada ejecución exige "
                 "tu confirmación manual antes de correr."
+            )
+        if "leer_fichero" in selected_tools and not cfg.AGENT_FILES_ROOT:
+            st.sidebar.warning(
+                "⚠️ leer_fichero está seleccionada pero no hay ninguna carpeta "
+                "configurada en AGENT_FILES_ROOT (pestaña Configuración). Sin "
+                "eso, la herramienta no se activará."
+            )
+        if "guardar_nota" in selected_tools:
+            st.sidebar.caption(
+                "📝 guardar_nota solo propone la nota — se guarda e indexa "
+                "tras tu confirmación manual."
             )
 
         with st.sidebar.expander("⚙️ Configuración del agente", expanded=not is_agent_loaded):
@@ -388,9 +403,11 @@ def main():
 
         st.caption(
             "🧪 El agente puede buscar en tus documentos indexados (RAG), en la "
-            "web (búsqueda + lectura de páginas) y, si habilitas code_exec, "
-            "proponer código Python — que solo se ejecuta tras tu confirmación "
-            "manual explícita, en un subproceso sin acceso a tus credenciales."
+            "web (búsqueda + lectura de páginas) y, si habilitas code_exec o "
+            "guardar_nota, proponer código Python o una nota — ambos solo se "
+            "ejecutan/guardan tras tu confirmación manual explícita. "
+            "leer_fichero solo se activa si has configurado una carpeta raíz "
+            "en Configuración."
         )
 
         agent_history = history_db.get_history(agent_conv_id, limit=200)
@@ -426,6 +443,7 @@ def main():
                 with st.chat_message("assistant"):
                     final_answer = ""
                     code_proposal = None
+                    note_proposal = None
                     pending_tool_calls = {}
                     start_time = time.time()
                     timed_out = False
@@ -444,6 +462,11 @@ def main():
                                     pending_tool_calls[tc["id"]] = {"name": tc["name"], "input": tc["args"]}
                                     if tc["name"] == "propose_python_code":
                                         code_proposal = tc["args"].get("code", "")
+                                    if tc["name"] == "guardar_nota":
+                                        note_proposal = {
+                                            "titulo": tc["args"].get("titulo", ""),
+                                            "contenido": tc["args"].get("contenido", ""),
+                                        }
                             elif kind == "ToolMessage":
                                 status.write(f"📄 Resultado de `{last.name}` recibido.")
                                 call_info = pending_tool_calls.pop(
@@ -477,6 +500,9 @@ def main():
                 if code_proposal:
                     st.session_state.pending_code_proposal = code_proposal
                     st.rerun()
+                if note_proposal:
+                    st.session_state.pending_note_proposal = note_proposal
+                    st.rerun()
 
         if st.session_state.get("pending_code_proposal"):
             st.markdown("#### 🐍 Código propuesto por el agente")
@@ -508,6 +534,53 @@ def main():
                         agent_conv_id, "assistant", "Ejecución cancelada por el usuario."
                     )
                     st.session_state.pending_code_proposal = None
+                    st.rerun()
+
+        if st.session_state.get("pending_note_proposal"):
+            propuesta = st.session_state.pending_note_proposal
+            st.markdown("#### 📝 Nota propuesta por el agente")
+            st.text_input(
+                "Título",
+                value=propuesta.get("titulo", ""),
+                disabled=True,
+                key="pending_note_title_display",
+            )
+            st.text_area(
+                "Contenido",
+                value=propuesta.get("contenido", ""),
+                disabled=True,
+                height=200,
+                key="pending_note_content_display",
+            )
+            st.caption(
+                "Se guardará como un fichero .md dentro de documents/ (corpus "
+                "«notas») y se indexará automáticamente. El nombre de fichero "
+                "se deriva del título; si ya existe uno igual, se añade un "
+                "sufijo — nunca se sobrescribe."
+            )
+            col1, col2 = st.columns(2)
+            with col1:
+                if st.button("💾 Guardar nota", type="primary", key="btn_confirmar_nota"):
+                    with st.spinner("Guardando e indexando..."):
+                        try:
+                            ruta_guardada = guardar_nota_en_disco(
+                                propuesta.get("titulo", ""),
+                                propuesta.get("contenido", ""),
+                                ingest.docs_directory,
+                            )
+                            ingest.add_documents()
+                            mensaje = f"**Nota guardada e indexada:** `{ruta_guardada.name}`"
+                        except Exception as e:  # noqa: BLE001 -- no debe romper la UI, ver run_python_sandboxed
+                            mensaje = f"**No se pudo guardar la nota:** {e}"
+                    history_db.save_message(agent_conv_id, "assistant", mensaje)
+                    st.session_state.pending_note_proposal = None
+                    st.rerun()
+            with col2:
+                if st.button("✖️ Cancelar", key="btn_cancelar_nota"):
+                    history_db.save_message(
+                        agent_conv_id, "assistant", "Guardado de nota cancelado por el usuario."
+                    )
+                    st.session_state.pending_note_proposal = None
                     st.rerun()
 
         if st.sidebar.button("🗑️ Limpiar chat del agente", use_container_width=True):
@@ -550,6 +623,17 @@ def main():
             agent_code_mode = st.selectbox("Modo de ejecución de código (AGENT_CODE_TOOL_MODE)", options=["disabled", "python_subprocess"], index=["disabled", "python_subprocess"].index(cfg.AGENT_CODE_TOOL_MODE) if cfg.AGENT_CODE_TOOL_MODE in ["disabled", "python_subprocess"] else 0)
             if agent_code_mode != "disabled":
                 st.warning("⚠️ La ejecución de código corre con los permisos del sistema operativo del usuario. No hay sandbox de filesystem/red.")
+            agent_files_root = st.text_input(
+                "Carpeta raíz de lectura de la herramienta leer_fichero (AGENT_FILES_ROOT)",
+                value=cfg.AGENT_FILES_ROOT or "",
+                key="agent_files_root_input",
+            )
+            st.caption(
+                "Vacío por defecto: sin carpeta, la herramienta leer_fichero no "
+                "se activa aunque esté seleccionada. Si la rellenas, el agente "
+                "solo podrá leer ficheros dentro de esa carpeta — nunca fuera, "
+                "ni siquiera con «..» o enlaces simbólicos que apunten fuera."
+            )
 
         if st.button("💾 Guardar configuración", use_container_width=True, type="primary"):
             _save_cfg("IA_NAME", ia_name)
@@ -568,6 +652,7 @@ def main():
             _save_cfg("AGENT_RUN_TIMEOUT", int(agent_run_timeout))
             _save_cfg("AGENT_MAX_OUTPUT_CHARS", int(agent_max_chars))
             _save_cfg("AGENT_CODE_TOOL_MODE", agent_code_mode)
+            _save_cfg("AGENT_FILES_ROOT", agent_files_root)
             st.success("✅ Configuración guardada correctamente.")
 
 

@@ -81,6 +81,14 @@ AGENT_CODE_TOOL_MODE   = os.getenv("AGENT_CODE_TOOL_MODE", "disabled")
 # La confirmacion manual antes de ejecutar codigo es siempre obligatoria y
 # no es configurable (ver el aviso junto a code_exec en la barra lateral).
 
+# Raiz para la tool leer_fichero: vacio ("") por defecto -- sin raiz
+# configurada, la tool no se ofrece en absoluto (ver
+# src.tools.file_tools.build_read_file_tool y su guardia en
+# AgentService._build_tools). Nunca un valor por defecto que apunte a
+# algun sitio "razonable": el unico valor seguro sin decision explicita
+# del usuario es ninguno.
+AGENT_FILES_ROOT = os.getenv("AGENT_FILES_ROOT", "")
+
 # ── Corpus ─────────────────────────────────────────────────────────────────────
 # Dos corpus con necesidades opuestas: las notas piden troceado semantico y
 # consultas vagas; el codigo pide respetar la sintaxis y acertar en tokens
