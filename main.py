@@ -309,7 +309,7 @@ def main():
         st.sidebar.markdown("**🛠️ Herramientas del agente**")
         selected_tools = st.sidebar.multiselect(
             "Herramientas habilitadas",
-            options=["rag", "web_search", "web_fetch", "code_exec"],
+            options=["rag", "web_search", "web_fetch", "code_exec", "listar_documentos", "buscar_en_historial"],
             default=["rag", "web_search", "web_fetch"],
             label_visibility="collapsed",
             key="agent_tool_multiselect",

@@ -74,6 +74,13 @@ class AgentService:
             # manual del usuario, nunca automáticamente dentro de este grafo.
             from src.tools.system_tools import build_propose_code_tool
             tools.append(build_propose_code_tool())
+        if "listar_documentos" in enabled_tools and managers:
+            from src.tools.corpus_tools import build_list_documents_tool
+            tools.append(build_list_documents_tool(managers))
+        if "buscar_en_historial" in enabled_tools:
+            from src.tools.corpus_tools import build_search_history_tool
+            from src.services.history_db import HistoryManager
+            tools.append(build_search_history_tool(HistoryManager()))
         return tools
 
     def stream_steps(self, query_text: str, chat_history_messages: list):

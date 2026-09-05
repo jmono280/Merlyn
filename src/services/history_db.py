@@ -133,3 +133,36 @@ class HistoryManager:
             cursor = conn.cursor()
             cursor.execute("DELETE FROM messages WHERE conversation_id = ?", (conversation_id,))
             conn.commit()
+
+    def search_messages(self, texto: str, kind: str = "chat", limit: int = 20) -> list:
+        """Busca `texto` en el contenido de los mensajes de conversaciones
+        de tipo `kind` (por defecto 'chat', nunca 'agent' salvo que se pida
+        explicitamente). Se usa para la tool buscar_en_historial: el filtro
+        por kind es lo que impide que el agente encuentre sus propias
+        conversaciones al buscar -- si no filtrara, una afirmacion erronea
+        que el agente guardo ayer volveria hoy como si fuera un hallazgo del
+        historial del usuario.
+
+        Devuelve una lista de dicts con conversation_title, role, content y
+        timestamp, ordenados del mas reciente al mas antiguo.
+
+        `texto` se pasa siempre como parametro ligado (nunca interpolado en
+        el SQL) y los comodines de LIKE ('%', '_') que pudiera contener se
+        escapan antes de la consulta, de forma que se buscan como texto
+        literal y no como patrones."""
+        comodin = (
+            texto.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        )
+        patron = f"%{comodin}%"
+        with sqlite3.connect(self.db_path) as conn:
+            conn.row_factory = sqlite3.Row
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT c.title AS conversation_title, m.role AS role, "
+                "m.content AS content, m.timestamp AS timestamp "
+                "FROM messages m JOIN conversations c ON m.conversation_id = c.id "
+                "WHERE c.kind = ? AND m.content LIKE ? ESCAPE '\\' "
+                "ORDER BY m.timestamp DESC LIMIT ?",
+                (kind, patron, limit),
+            )
+            return [dict(row) for row in cursor.fetchall()]
