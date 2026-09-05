@@ -27,7 +27,12 @@ class View:
         `solo_con_tools`: si True, la lista se filtra a los modelos que
         declaran la capacidad 'tools' (ver src.models.capacidades). Lo usa
         la pestaña Agente; la pestaña Chatear no lo necesita porque un
-        modelo de chat sin herramientas es perfectamente valido ahi."""
+        modelo de chat sin herramientas es perfectamente valido ahi.
+
+        Para openrouter hay ademas una casilla "Solo modelos gratuitos" en
+        pantalla (no un parametro de esta funcion): filtra por precio real
+        (ver src.models.openrouter._es_gratis), no persiste entre sesiones
+        y no aparece para ollama ni huggingface."""
         _providers = ["ollama", "huggingface", "openrouter"]
         _provider_index = _providers.index(self._current_provider) if self._current_provider in _providers else 0
         self._current_provider = st.radio(
@@ -37,8 +42,26 @@ class View:
             horizontal=True,
         )
 
+        # "Solo modelos gratuitos" solo tiene sentido para openrouter: es
+        # el unico proveedor con precio consultable (ver
+        # src.models.openrouter._es_gratis). No persiste entre sesiones a
+        # proposito -- sin `value=` explicito, arranca desmarcada en cada
+        # inicio de la app, igual que solo_con_tools no se guarda en
+        # config. La key incluye solo_con_tools porque es la unica senal
+        # que distingue, dentro de esta funcion, si la llama la pestaña
+        # Chatear (False) o la pestaña Agente (True); sin una key distinta
+        # las dos casillas compartirian el mismo valor en session_state,
+        # igual que le pasaria a los selectbox de mas abajo si usaran la
+        # misma key en las dos pestañas.
+        solo_gratis = False
+        if self._current_provider == "openrouter":
+            solo_gratis = st.checkbox(
+                "Solo modelos gratuitos",
+                key=f"openrouter_solo_gratis_{solo_con_tools}",
+            )
+
         available_models = self._model_manager.get_available_models(
-            self._current_provider, solo_con_tools=solo_con_tools
+            self._current_provider, solo_con_tools=solo_con_tools, solo_gratis=solo_gratis
         )
         if solo_con_tools and self._current_provider == "ollama" and not available_models:
             # Lista filtrada vacia por dos motivos muy distintos: o bien

@@ -76,11 +76,60 @@ def _pedir_catalogo_crudo() -> list | None:
     return datos
 
 
-def _extraer_ids(datos: list, solo_con_tools: bool) -> list:
+def _a_numero(valor) -> float | None:
+    """Convierte a float si `valor` es un numero de verdad; None si no.
+
+    El catalogo de OpenRouter manda los precios como texto (p.ej.
+    "0.0000002"), no como float, asi que hay que parsear la cadena en vez
+    de comparar tipos directamente. Pero bool es subclase de int en
+    Python (isinstance(False, int) es True, y False == 0): si se dejara
+    pasar, un pricing malformado como {"prompt": False} colaria un
+    "gratis" falso. Se excluye a proposito antes de aceptar int/float.
+    """
+    if isinstance(valor, bool):
+        return None
+    if isinstance(valor, (int, float)):
+        return float(valor)
+    if isinstance(valor, str):
+        try:
+            return float(valor)
+        except ValueError:
+            return None
+    return None
+
+
+def _es_gratis(entrada: dict) -> bool:
+    """True solo si el precio declarado es exactamente cero en ambos
+    lados (prompt y completion).
+
+    Se decide por el campo 'pricing', no por el sufijo ':free' del id: la
+    medicion contra el catalogo real (ver test_openrouter.py) encontro 19
+    ids con ese sufijo y 22 modelos con precio realmente cero -- el
+    sufijo no es fiable, ni para incluir de mas ni de menos.
+
+    Falla cerrado: 'pricing' ausente, no es un diccionario, le faltan las
+    claves, algun valor es None o no se puede convertir a numero, o es
+    negativo -- ninguno de esos casos cuenta como gratis. El riesgo es
+    cobrar por algo que la UI presento como gratuito, asi que un precio
+    desconocido o con forma rara nunca debe pasar el filtro.
+    """
+    pricing = entrada.get("pricing")
+    if not isinstance(pricing, dict):
+        return False
+    prompt = _a_numero(pricing.get("prompt"))
+    completion = _a_numero(pricing.get("completion"))
+    if prompt is None or completion is None:
+        return False
+    return prompt == 0 and completion == 0
+
+
+def _extraer_ids(datos: list, solo_con_tools: bool, solo_gratis: bool = False) -> list:
     """De cada entrada cruda, su id -- y si se pide, solo las que
-    declaran 'tools' en supported_parameters. Una entrada malformada
-    (no es un diccionario, no tiene id, o supported_parameters no es una
-    coleccion) se descarta en vez de romper el resto del listado."""
+    declaran 'tools' en supported_parameters y/o son gratis segun
+    'pricing'. Una entrada malformada (no es un diccionario, no tiene id,
+    o supported_parameters no es una coleccion) se descarta en vez de
+    romper el resto del listado. Los dos filtros se combinan: con ambos
+    activos solo pasan los modelos que cumplen los dos a la vez."""
     ids = []
     for entrada in datos:
         if not isinstance(entrada, dict):
@@ -98,6 +147,8 @@ def _extraer_ids(datos: list, solo_con_tools: bool) -> list:
                 continue
             if "tools" not in parametros:
                 continue
+        if solo_gratis and not _es_gratis(entrada):
+            continue
         ids.append(id_modelo)
     return ids
 
@@ -111,13 +162,15 @@ def _catalogo_desde_cache() -> list | None:
     return _cache["catalogo_crudo"]
 
 
-def obtener_modelos(solo_con_tools: bool = False) -> ResultadoCatalogo:
-    """Ids del catalogo de OpenRouter, filtrados por 'tools' si se pide.
+def obtener_modelos(solo_con_tools: bool = False, solo_gratis: bool = False) -> ResultadoCatalogo:
+    """Ids del catalogo de OpenRouter, filtrados por 'tools' y/o 'gratis'
+    si se pide. Los dos filtros se combinan: con ambos activos, solo
+    quedan los modelos que cumplen los dos a la vez.
 
     El catalogo crudo (sin filtrar) es lo que se cachea; el filtro se
-    aplica siempre sobre esa copia, para que llamar primero con
-    solo_con_tools=False y luego con True (o al reves) dentro del mismo
-    TTL no dependa de con que valor se lleno el cache la primera vez.
+    aplica siempre sobre esa copia, para que llamar con distintas
+    combinaciones de solo_con_tools/solo_gratis dentro del mismo TTL no
+    dependa de con que valores se lleno el cache la primera vez.
     """
     datos = _catalogo_desde_cache()
     if datos is None:
@@ -127,4 +180,6 @@ def obtener_modelos(solo_con_tools: bool = False) -> ResultadoCatalogo:
         _cache["catalogo_crudo"] = datos
         _cache["expira_en"] = time.monotonic() + _CACHE_TTL_SEGUNDOS
 
-    return ResultadoCatalogo(modelos=_extraer_ids(datos, solo_con_tools), en_vivo=True)
+    return ResultadoCatalogo(
+        modelos=_extraer_ids(datos, solo_con_tools, solo_gratis), en_vivo=True
+    )

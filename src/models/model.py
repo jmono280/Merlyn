@@ -15,12 +15,18 @@ class ModelManager:
         # cuando lo mostrado es el fallback, no el catalogo real.
         self.openrouter_en_vivo = None
 
-    def get_available_models(self, provider=None, solo_con_tools=False) -> list:
+    def get_available_models(self, provider=None, solo_con_tools=False, solo_gratis=False) -> list:
         """Modelos disponibles para el proveedor dado.
 
         solo_con_tools: si True, filtra los que no declaran la capacidad
         'tools' de Ollama. Solo aplica al proveedor ollama; para los demas
         no hay forma de consultarlo y se devuelve la lista intacta.
+
+        solo_gratis: si True, filtra a los modelos con precio cero segun
+        el catalogo de OpenRouter (ver src.models.openrouter._es_gratis).
+        Solo aplica al proveedor openrouter; ollama y huggingface no
+        tienen precio que consultar y lo ignoran, igual que ignoran
+        solo_con_tools.
         """
         current_provider = provider or self.provider
 
@@ -34,7 +40,7 @@ class ModelManager:
         elif current_provider == "huggingface":
             return self._get_hf_models()
         elif current_provider == "openrouter":
-            return self._get_openrouter_models(solo_con_tools)
+            return self._get_openrouter_models(solo_con_tools, solo_gratis)
         else:
             return []
 
@@ -80,18 +86,18 @@ class ModelManager:
 
         return self.models
 
-    def _get_openrouter_models(self, solo_con_tools=False) -> list:
+    def _get_openrouter_models(self, solo_con_tools=False, solo_gratis=False) -> list:
         """Catalogo en vivo de OpenRouter (ver src.models.openrouter),
-        filtrado por 'tools' si se pide. Si no se pudo consultar la API
-        (red caida, timeout, respuesta malformada), cae al listado fijo
-        de cfg.OPENROUTER_MODELS -- ver el comentario junto a esa lista:
-        ya no es la fuente de verdad, es solo lo que se ofrece cuando no
-        hay red. self.openrouter_en_vivo registra cual de los dos paso
-        para que la vista pueda avisar en vez de presentar el fallback
-        como si fuera el catalogo real.
+        filtrado por 'tools' y/o 'gratis' si se pide. Si no se pudo
+        consultar la API (red caida, timeout, respuesta malformada), cae
+        al listado fijo de cfg.OPENROUTER_MODELS -- ver el comentario
+        junto a esa lista: ya no es la fuente de verdad, es solo lo que
+        se ofrece cuando no hay red. self.openrouter_en_vivo registra
+        cual de los dos paso para que la vista pueda avisar en vez de
+        presentar el fallback como si fuera el catalogo real.
         """
         from src.models.openrouter import obtener_modelos
-        resultado = obtener_modelos(solo_con_tools=solo_con_tools)
+        resultado = obtener_modelos(solo_con_tools=solo_con_tools, solo_gratis=solo_gratis)
         self.openrouter_en_vivo = resultado.en_vivo
         if resultado.en_vivo:
             return resultado.modelos
