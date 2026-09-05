@@ -66,3 +66,22 @@ def test_modelos_cargados_devuelve_none_si_ollama_no_responde(monkeypatch):
     monkeypatch.setattr(recursos.ollama, "ps", ps_que_falla)
 
     assert recursos.modelos_cargados() is None
+
+
+class _RespuestaSinModels:
+    """Simula una respuesta de ollama.ps() con forma inesperada: le falta
+    el atributo 'models', que hoy es obligatorio en ProcessResponse pero
+    que no hay garantia de que siga siendolo para siempre."""
+    pass
+
+
+def test_modelos_cargados_devuelve_none_si_la_respuesta_no_tiene_models(monkeypatch):
+    """Una respuesta con forma inesperada (sin 'models') no es lo mismo que
+    una respuesta que dice 'no hay nada cargado': lo primero es un
+    desconocido, lo segundo es un hecho verificado. Antes de este fix,
+    `getattr(respuesta, "models", None) or []` colapsaba ambos casos en
+    una lista vacia, afirmando "sin modelos cargados" sin haberlo
+    comprobado."""
+    monkeypatch.setattr(recursos.ollama, "ps", lambda: _RespuestaSinModels())
+
+    assert recursos.modelos_cargados() is None

@@ -21,11 +21,32 @@ def _marca_de_tiempo() -> str:
 
 
 def _nuevo_directorio_ejecucion() -> Path:
-    """Crea (si hace falta) y devuelve un directorio nuevo para esta
-    ejecucion, bajo BASE_EJECUCIONES."""
-    directorio = BASE_EJECUCIONES / _marca_de_tiempo()
-    directorio.mkdir(parents=True, exist_ok=True)
-    return directorio
+    """Crea y devuelve un directorio nuevo (nunca reutilizado) para esta
+    ejecucion, bajo BASE_EJECUCIONES.
+
+    El sello de _marca_de_tiempo() tiene granularidad de segundo, y dos
+    confirmaciones seguidas en la UI tardan mucho menos que eso: si dos
+    ejecuciones cayeran en el mismo sello y se creara con exist_ok=True,
+    compartirian carpeta en silencio y la segunda veria (y podria pisar)
+    los ficheros de la primera. Por eso se crea con exist_ok=False y, si el
+    nombre ya existe, se reintenta con un sufijo -2, -3, ... hasta dar con
+    uno libre: la fecha y hora siguen siendo legibles para quien luego
+    busque sus ficheros, y nunca hay dos ejecuciones en el mismo directorio.
+
+    Puede lanzar OSError (permisos, disco lleno, etc.) si ni siquiera el
+    primer intento se puede crear: es responsabilidad de quien llama
+    (run_python_sandboxed) convertir eso en un mensaje legible.
+    """
+    marca = _marca_de_tiempo()
+    intento = 1
+    while True:
+        nombre = marca if intento == 1 else f"{marca}-{intento}"
+        directorio = BASE_EJECUCIONES / nombre
+        try:
+            directorio.mkdir(parents=True, exist_ok=False)
+            return directorio
+        except FileExistsError:
+            intento += 1
 
 
 def run_python_sandboxed(code: str) -> tuple[str, Path]:
@@ -43,10 +64,20 @@ def run_python_sandboxed(code: str) -> tuple[str, Path]:
 
     Devuelve (salida, directorio): `directorio` es la carpeta donde corrio
     el codigo, para que la UI pueda indicar donde quedaron los archivos que
-    haya generado.
+    haya generado. Si ni siquiera se pudo crear ese directorio (permisos,
+    disco lleno), `directorio` es BASE_EJECUCIONES -- la carpeta que se
+    intento usar como base -- y la salida explica que fallo, en vez de
+    dejar subir una excepcion cruda hasta el boton de la UI.
     """
     safe_env = {"PATH": os.environ.get("PATH", "")}
-    directorio = _nuevo_directorio_ejecucion()
+    try:
+        directorio = _nuevo_directorio_ejecucion()
+    except OSError as e:
+        return (
+            f"Error: no se pudo crear el directorio de ejecucion en "
+            f"{BASE_EJECUCIONES}: {e}",
+            BASE_EJECUCIONES,
+        )
     try:
         result = subprocess.run(
             [sys.executable, "-c", code],

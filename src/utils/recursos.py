@@ -32,13 +32,20 @@ def modelos_cargados() -> list[tuple[str, float]] | None:
     """
     try:
         respuesta = ollama.ps()
+        modelos = getattr(respuesta, "models", None)
+        if modelos is None:
+            # Falta el atributo 'models': forma inesperada de la respuesta,
+            # no "cero modelos". Sin el no hay como saber si hay algo
+            # cargado o no, asi que cae del lado del desconocido (None), no
+            # del hecho verificado ([]).
+            return None
+        resultado = []
+        for modelo in modelos:
+            nombre = getattr(modelo, "model", None) or getattr(modelo, "name", None) or "?"
+            tamano_bytes = getattr(modelo, "size", None) or 0
+            resultado.append((nombre, tamano_bytes / _BYTES_POR_GB))
+        return resultado
     except Exception:
+        # Cualquier otra forma inesperada (p.ej. 'models' no iterable)
+        # tambien es un desconocido, no una lista vacia verificada.
         return None
-
-    modelos = getattr(respuesta, "models", None) or []
-    resultado = []
-    for modelo in modelos:
-        nombre = getattr(modelo, "model", None) or getattr(modelo, "name", None) or "?"
-        tamano_bytes = getattr(modelo, "size", None) or 0
-        resultado.append((nombre, tamano_bytes / _BYTES_POR_GB))
-    return resultado

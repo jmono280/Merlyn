@@ -59,12 +59,14 @@ def test_devuelve_la_salida_junto_al_directorio(monkeypatch, tmp_path):
     assert directorio.parent == base
 
 
-def test_dos_ejecuciones_usan_directorios_distintos(monkeypatch, tmp_path):
+def test_dos_ejecuciones_seguidas_con_reloj_real_dan_directorios_distintos(monkeypatch, tmp_path):
+    """Sin falsear _marca_de_tiempo: dos llamadas reales, una detras de
+    otra, tardan mucho menos de un segundo (la granularidad del sello), asi
+    que esta es la prueba que de verdad demuestra que no colisionan -- no
+    una que fuerce dos sellos distintos y esconda el problema."""
     base = tmp_path / "ejecuciones"
     monkeypatch.setattr(system_tools, "BASE_EJECUCIONES", base)
     _parchear_subprocess(monkeypatch)
-    marcas = iter(["20260101-120000", "20260101-120001"])
-    monkeypatch.setattr(system_tools, "_marca_de_tiempo", lambda: next(marcas))
 
     _, directorio1 = system_tools.run_python_sandboxed("print(1)")
     _, directorio2 = system_tools.run_python_sandboxed("print(2)")
@@ -72,6 +74,25 @@ def test_dos_ejecuciones_usan_directorios_distintos(monkeypatch, tmp_path):
     assert directorio1 != directorio2
     assert directorio1.exists()
     assert directorio2.exists()
+
+
+def test_dos_ejecuciones_en_el_mismo_sello_no_colisionan(monkeypatch, tmp_path):
+    """Fuerza el caso limite exacto: dos llamadas que caen en el mismo
+    sello de tiempo (segundo). Deben terminar en directorios distintos, no
+    en el mismo -- la segunda no puede ver ni pisar los ficheros de la
+    primera."""
+    base = tmp_path / "ejecuciones"
+    monkeypatch.setattr(system_tools, "BASE_EJECUCIONES", base)
+    monkeypatch.setattr(system_tools, "_marca_de_tiempo", lambda: "20260101-120000")
+    _parchear_subprocess(monkeypatch)
+
+    _, directorio1 = system_tools.run_python_sandboxed("print(1)")
+    (directorio1 / "a.txt").write_text("de la primera ejecucion")
+    _, directorio2 = system_tools.run_python_sandboxed("print(2)")
+
+    assert directorio1 != directorio2
+    assert directorio2.exists()
+    assert list(directorio2.iterdir()) == []
 
 
 def test_directorio_se_llama_con_el_formato_aaaammdd_hhmmss(monkeypatch, tmp_path):
@@ -102,3 +123,26 @@ def test_timeout_tambien_devuelve_el_directorio(monkeypatch, tmp_path):
 
     assert "timeout" in salida.lower()
     assert directorio.exists()
+
+
+def test_si_no_se_puede_crear_el_directorio_no_lanza_y_avisa(monkeypatch, tmp_path):
+    """mkdir puede fallar de verdad (HOME de solo lectura, disco lleno,
+    permisos). Eso no debe llegar como excepcion cruda hasta el boton de la
+    UI -- debe degradar al mismo contrato (texto, directorio) que las demas
+    rutas, con un mensaje legible sobre que paso y donde se intento
+    escribir."""
+    base = tmp_path / "ejecuciones"
+    monkeypatch.setattr(system_tools, "BASE_EJECUCIONES", base)
+    llamadas = _parchear_subprocess(monkeypatch)
+
+    def mkdir_que_falla(self, *args, **kwargs):
+        raise PermissionError("permiso denegado")
+
+    monkeypatch.setattr(system_tools.Path, "mkdir", mkdir_que_falla)
+
+    salida, directorio = system_tools.run_python_sandboxed("print(1)")
+
+    assert "permiso denegado" in salida
+    assert str(base) in salida
+    assert directorio == base
+    assert llamadas == []
