@@ -1,11 +1,21 @@
 """La capa de servicios no puede depender de la UI."""
 import ast
 import inspect
+import re
 import sys
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
 SERVICIOS = RAIZ / "src" / "services"
+
+# El nombre del import y el nombre del paquete en PyPI no siempre
+# coinciden: "import bs4" viene de "beautifulsoup4", "import dotenv" de
+# "python-dotenv". Sin este mapa, test_todo_import_de_terceros_en_src_esta_en_requirements
+# marcaria ambos como no declarados aunque si lo estan.
+_ALIAS_IMPORT_A_PAQUETE = {
+    "bs4": "beautifulsoup4",
+    "dotenv": "python-dotenv",
+}
 
 
 def imports_de(ruta):
@@ -23,6 +33,53 @@ def ficheros_python_de(carpeta):
     """Ficheros .py reales de la carpeta, sin dotfiles (Path.glob no filtra
     los metadatos AppleDouble que macOS deja al copiar, p.ej. ._foo.py)."""
     return [p for p in carpeta.glob("*.py") if not p.name.startswith(".")]
+
+
+def _paquetes_declarados_en_requirements(texto):
+    """{nombres normalizados} a partir de requirements.txt: una linea por
+    paquete, version fijada con '=='. Normaliza guion/guion-bajo y
+    mayusculas para poder comparar contra nombres de import (PyPI trata
+    'PyYAML' y 'pyyaml' como el mismo paquete, y pip normaliza '-' y '_'
+    entre si)."""
+    paquetes = set()
+    for linea in texto.splitlines():
+        linea = linea.strip()
+        if not linea or linea.startswith("#"):
+            continue
+        nombre = re.split(r"[=<>!~\[;]", linea, maxsplit=1)[0].strip()
+        if nombre:
+            paquetes.add(nombre.lower().replace("-", "_"))
+    return paquetes
+
+
+def test_todo_import_de_terceros_en_src_esta_en_requirements():
+    """Tercera vez que un modulo de src/ importa una libreria de terceros
+    sin declararla en requirements.txt: ollama la trajo la rama del
+    agente, psutil la del visor de RAM, requests la del catalogo en vivo
+    de OpenRouter. Las tres veces funciono en desarrollo porque otra
+    dependencia ya la arrastraba de forma transitiva -- streamlit,
+    langchain, etc. -- asi que el descuido solo se nota si esa cadena de
+    arrastre cambia. Esta prueba lo convierte en un fallo ruidoso aqui
+    mismo en vez de un problema que aparece mas tarde, en un entorno
+    donde la transitiva no llega."""
+    requirements_texto = (RAIZ / "requirements.txt").read_text(encoding="utf-8")
+    declarados = _paquetes_declarados_en_requirements(requirements_texto)
+    stdlib = sys.stdlib_module_names
+
+    faltantes = []
+    for ruta in sorted((RAIZ / "src").rglob("*.py")):
+        if ruta.name.startswith("."):
+            continue
+        for nombre in imports_de(ruta):
+            if nombre in stdlib or nombre == "src":
+                continue
+            alias = _ALIAS_IMPORT_A_PAQUETE.get(nombre, nombre)
+            if alias.lower().replace("-", "_") not in declarados:
+                faltantes.append(f"{ruta.relative_to(RAIZ)} importa '{nombre}'")
+
+    assert not faltantes, (
+        "import de terceros sin declarar en requirements.txt:\n" + "\n".join(faltantes)
+    )
 
 
 def test_ningun_servicio_importa_streamlit():
