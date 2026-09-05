@@ -46,15 +46,25 @@ DEFAULT_MAX_HISTORY  = int(os.getenv("DEFAULT_MAX_HISTORY", 2))
 
 # OpenRouter
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
+# NOTA: esta lista ya NO es la fuente de verdad. src.models.openrouter
+# consulta el catalogo en vivo de OpenRouter (publico, sin autenticacion)
+# y esto solo se usa como fallback cuando esa consulta falla (red caida,
+# timeout, respuesta malformada) -- ver ModelManager._get_openrouter_models.
+# Comprobado a mano contra la API el 2026-09-05: de los 7 ids que llevaba
+# antes esta lista, 5 ya no existian en el catalogo real. Un listado
+# fijo se pudre solo; que sea solo el fallback no evita que se pudra,
+# asi que si algun dia deja de existir alguno de estos, el sintoma sera
+# "el fallback tambien falla al cargar modelo", no un test que lo detecte
+# en CI.
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 OPENROUTER_MODELS = [
     "google/gemma-4-31b-it:free",
-    "meta-llama/llama-3.3-70b-instruct:free",
-    "deepseek/deepseek-chat-v3-0324:free",
-    "mistralai/mistral-7b-instruct:free",
+    "meta-llama/llama-3.3-70b-instruct",
+    "deepseek/deepseek-chat-v3-0324",
+    "mistralai/mistral-large",
     "openai/gpt-4o-mini",
-    "google/gemini-2.0-flash",
-    "anthropic/claude-3.5-haiku",
+    "google/gemini-2.5-flash",
+    "anthropic/claude-haiku-4.5",
 ]
 
 # OpenAI directo (distinto del acceso a OpenRouter vía ChatOpenAI)

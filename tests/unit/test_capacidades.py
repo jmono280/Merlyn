@@ -91,8 +91,12 @@ def test_model_manager_filtra_solo_si_se_le_pide(monkeypatch):
     assert mm.get_available_models("ollama", solo_con_tools=True) == ["a"]
 
 
-def test_model_manager_no_filtra_proveedores_sin_metadatos(monkeypatch):
+def test_model_manager_no_filtra_huggingface_sin_metadatos(monkeypatch):
+    """Huggingface no tiene de donde sacar si un modelo declara 'tools':
+    solo_con_tools no filtra nada ahi. Distinto de ollama y, desde que
+    existe src.models.openrouter, tambien distinto de openrouter -- ver
+    test_openrouter.py para ese caso."""
     from src.models.model import ModelManager
     mm = ModelManager()
-    monkeypatch.setattr(mm, "_get_openrouter_models", lambda: ["x/y", "z/w"])
-    assert mm.get_available_models("openrouter", solo_con_tools=True) == ["x/y", "z/w"]
+    monkeypatch.setattr(mm, "_get_hf_models", lambda: ["x/y", "z/w"])
+    assert mm.get_available_models("huggingface", solo_con_tools=True) == ["x/y", "z/w"]

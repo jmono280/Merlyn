@@ -30,6 +30,15 @@ class _ModelManagerFalso:
         return self._modelos if solo_con_tools else self._modelos_sin_filtro
 
 
+class _ModelManagerFalsoOpenrouter(_ModelManagerFalso):
+    """Variante que ademas expone openrouter_en_vivo, tal como lo hace el
+    ModelManager real tras consultar src.models.openrouter."""
+
+    def __init__(self, modelos, en_vivo):
+        super().__init__(modelos)
+        self.openrouter_en_vivo = en_vivo
+
+
 def _parchear_streamlit(
     monkeypatch,
     *,
@@ -233,6 +242,50 @@ def test_ollama_inalcanzable_no_lanza_y_lo_dice_sin_afirmar_que_no_hay_modelos(m
     assert len(ollama_caption) == 1
     assert ollama_caption[0] != "📦 Ollama: sin modelos cargados"
     assert ollama_caption[0].strip() != "📦 Ollama:"
+
+
+def test_openrouter_en_vivo_no_muestra_aviso_de_fallback(monkeypatch):
+    """Cuando el catalogo vino de la API en este momento no hay nada que
+    avisar: mostrar un aviso de fallback aqui seria un falso positivo."""
+    avisos, _, capciones = _parchear_streamlit(monkeypatch, provider="openrouter", selected_model="openai/gpt-4o-mini")
+    mm = _ModelManagerFalsoOpenrouter(["openai/gpt-4o-mini"], en_vivo=True)
+    v = View(mm)
+
+    v.show_model_selection()
+
+    assert avisos == []
+    assert not any("fallback" in c.lower() or "sin conexion" in c.lower() for c in capciones)
+
+
+def test_openrouter_sin_conexion_avisa_que_la_lista_es_el_fallback(monkeypatch):
+    """openrouter_en_vivo=False significa que no se pudo consultar la API
+    y lo que se ve es la lista fija de cfg.OPENROUTER_MODELS. Presentarla
+    sin decir nada la haria pasar por el catalogo real -- exactamente el
+    tipo de fallo silencioso que este proyecto viene eliminando."""
+    _, _, capciones = _parchear_streamlit(monkeypatch, provider="openrouter", selected_model="openai/gpt-4o-mini")
+    mm = _ModelManagerFalsoOpenrouter(["openai/gpt-4o-mini"], en_vivo=False)
+    v = View(mm)
+
+    v.show_model_selection()
+
+    assert any("openai/gpt-4o-mini" not in c and c for c in capciones)  # hay alguna caption normal ademas
+    assert any(
+        "no se pudo" in c.lower() or "sin conexion" in c.lower() or "fallback" in c.lower()
+        for c in capciones
+    )
+
+
+def test_openrouter_sin_atributo_en_vivo_no_rompe(monkeypatch):
+    """Un ModelManager que no expone openrouter_en_vivo (p.ej. los dobles
+    de otras pruebas de este fichero) no debe hacer explotar la vista: se
+    trata como 'no se sabe', no como 'en vivo' ni como 'fallback'."""
+    avisos, _, _ = _parchear_streamlit(monkeypatch, provider="openrouter", selected_model="algun-modelo")
+    mm = _ModelManagerFalso(["algun-modelo"])
+    v = View(mm)
+
+    v.show_model_selection()
+
+    assert avisos == []
 
 
 def test_ram_y_modelos_se_muestran_entre_el_selector_y_el_boton_de_cargar(monkeypatch):

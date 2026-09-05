@@ -9,6 +9,11 @@ class ModelManager:
         """Inicializa el gestor de modelos con una lista vacía."""
         self.models = []
         self.provider = provider or cfg.LLM_PROVIDER
+        # None: aun no se consulto OpenRouter. True: la ultima consulta
+        # trajo el catalogo en vivo. False: fallo y se sirvio el fallback
+        # fijo de cfg.OPENROUTER_MODELS. La vista lo lee para avisar
+        # cuando lo mostrado es el fallback, no el catalogo real.
+        self.openrouter_en_vivo = None
 
     def get_available_models(self, provider=None, solo_con_tools=False) -> list:
         """Modelos disponibles para el proveedor dado.
@@ -29,7 +34,7 @@ class ModelManager:
         elif current_provider == "huggingface":
             return self._get_hf_models()
         elif current_provider == "openrouter":
-            return self._get_openrouter_models()
+            return self._get_openrouter_models(solo_con_tools)
         else:
             return []
 
@@ -75,7 +80,21 @@ class ModelManager:
 
         return self.models
 
-    def _get_openrouter_models(self) -> list:
+    def _get_openrouter_models(self, solo_con_tools=False) -> list:
+        """Catalogo en vivo de OpenRouter (ver src.models.openrouter),
+        filtrado por 'tools' si se pide. Si no se pudo consultar la API
+        (red caida, timeout, respuesta malformada), cae al listado fijo
+        de cfg.OPENROUTER_MODELS -- ver el comentario junto a esa lista:
+        ya no es la fuente de verdad, es solo lo que se ofrece cuando no
+        hay red. self.openrouter_en_vivo registra cual de los dos paso
+        para que la vista pueda avisar en vez de presentar el fallback
+        como si fuera el catalogo real.
+        """
+        from src.models.openrouter import obtener_modelos
+        resultado = obtener_modelos(solo_con_tools=solo_con_tools)
+        self.openrouter_en_vivo = resultado.en_vivo
+        if resultado.en_vivo:
+            return resultado.modelos
         return cfg.OPENROUTER_MODELS
 
     def check_available_models(self) -> bool:

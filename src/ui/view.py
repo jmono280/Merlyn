@@ -89,6 +89,18 @@ class View:
             if custom_model:
                 selected_model = custom_model
 
+            # getattr, no acceso directo: openrouter_en_vivo solo existe en
+            # el ModelManager real (lo pone _get_openrouter_models tras
+            # consultar src.models.openrouter). None cubre tanto "no se
+            # sabe" (atributo ausente) como "aun no se ha consultado"; en
+            # ningun caso se calla que la lista pueda ser el fallback.
+            en_vivo = getattr(self._model_manager, "openrouter_en_vivo", None)
+            if en_vivo is False:
+                st.caption(
+                    "⚠️ No se pudo consultar el catálogo de OpenRouter: "
+                    "esta es la lista de reserva, puede estar desactualizada."
+                )
+
         # Visor de RAM y modelos cargados (Feature 1): nace de un cuelgue real
         # en el que Ollama mantuvo dos modelos cargados a la vez y el sistema
         # empezo a hacer swap. Un numero de RAM libre no lo hubiera evitado;
