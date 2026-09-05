@@ -1,88 +1,188 @@
 # Merlyn 🤖
 
-Asistente de IA local con RAG (Retrieval-Augmented Generation), construido en Python. Permite chatear con modelos de IA (locales o en la nube) y darles contexto propio indexando tus documentos y tu código en una base de datos vectorial.
+Asistente de IA local con RAG (Retrieval-Augmented Generation), construido en Python.
+Chatea con modelos locales o en la nube y dales contexto propio indexando tus documentos
+en una base vectorial.
 
-Interfaz única: **Streamlit** (`main.py`) — chat multi-conversación con historial persistente, gestión de documentos, agente con herramientas, citas de las fuentes recuperadas y panel de configuración editable desde la UI.
+Interfaz única: **Streamlit** (`main.py`), con cuatro pestañas — Chatear, Agente,
+Gestionar documentos y Configuración.
+
+---
+
+## Cómo funciona la recuperación
+
+Esta es la parte que más ha cambiado y la que conviene entender antes de usar la app.
+
+### Dos corpus, cada uno con su troceado
+
+Los documentos no van todos al mismo sitio. Se enrutan por extensión a dos colecciones
+Chroma distintas, porque las notas y el código tienen necesidades opuestas:
+
+| | `notas` | `codigo` |
+|---|---|---|
+| Colección | `merlyn_notas` | `merlyn_codigo` |
+| Extensiones | todo lo demás (PDF, DOCX, MD, TXT, CSV, JSON) | `.py .js .ts .java .go .rs .rb .php .cpp .c .cs` |
+| Troceado | recursivo por caracteres | consciente de la sintaxis del lenguaje |
+| Tamaño / solapamiento | 800 / 150 | 1500 / 200 |
+
+El troceado del código respeta la estructura del lenguaje, así que no parte una función
+por la mitad. En la barra lateral eliges sobre qué corpus preguntas.
+
+### Qué recibe el modelo
+
+El contexto llega **numerado y con su origen**:
+
+```
+[1] documents/CV_ESP_2025.pdf (p. 1)
+<texto del fragmento>
+
+[2] documents/Streamlit.pdf (p. 3)
+<texto del fragmento>
+```
+
+El modelo tiene instrucciones de citar `[1]`, `[2]` cuando use un fragmento, y la UI
+muestra un desplegable con los fragmentos recuperados, su fuente, su localizador y su
+score. Eso te permite distinguir **"recuperó mal"** de **"recuperó bien y el modelo
+respondió mal"**, que son dos problemas con soluciones opuestas.
+
+### Cuando no encuentra nada, lo dice
+
+Si ningún fragmento supera el umbral de relevancia, el sistema **no** entrega los menos
+malos. Devuelve un estado vacío explícito y el modelo recibe:
+
+```
+No se encontro contexto en los documentos indexados (ningun fragmento supero el umbral).
+```
+
+El modelo puede entonces responder con conocimiento general, pero tiene instrucciones de
+marcar que eso no sale de tus documentos.
+
+El umbral (`RAG_SCORE_THRESHOLD`, hoy `0.03`) está calibrado contra un conjunto de
+preguntas de referencia, no elegido a ojo. El histórico de esas mediciones está en
+`docs/superpowers/evals/`.
+
+### Modo degradado
+
+Si el cálculo de relevancia falla, la recuperación degrada a una búsqueda sin puntuación
+en lugar de romperse — y **te lo dice**. Los fragmentos afectados aparecen marcados como
+`sin puntuar (modo degradado)` en vez de mostrar un score falso.
+
+---
 
 ## Agente (LangGraph)
 
-La pestaña **"Agente"** de `main.py` añade un agente con herramientas (LangGraph `create_react_agent`), pensado para tareas repetitivas más allá de un chat con RAG simple:
+La pestaña **Agente** añade un agente con herramientas, para tareas que van más allá de
+un chat con RAG:
 
-- **`search_documents`** (RAG) — busca en tus documentos indexados, misma ruta confiable que usa la pestaña Chatear.
-- **`web_search`** / **`fetch_webpage`** — búsqueda web (`ddgs`, sin API key) y lectura de páginas completas.
-- **`code_exec`** (opt-in, desactivado por defecto vía `AGENT_CODE_TOOL_MODE=disabled`) — el agente solo *propone* código Python; nunca lo ejecuta por su cuenta. La ejecución real corre en un subproceso aparte, con un `env` restringido (sin tus API keys) y un timeout, y **solo se dispara si confirmas manualmente en la UI** (botón "▶️ Ejecutar" / "✖️ Cancelar").
+- **`search_documents`** — busca en tus documentos indexados, por el mismo camino que usa
+  la pestaña Chatear.
+- **`web_search`** / **`fetch_webpage`** — búsqueda web (`ddgs`, sin API key) y lectura de
+  páginas completas. Ambas acotadas por `AGENT_TOOL_TIMEOUT`.
+- **`code_exec`** (desactivado por defecto vía `AGENT_CODE_TOOL_MODE=disabled`) — el agente
+  solo *propone* código Python. La ejecución real corre en un subproceso aparte, con un
+  entorno restringido sin tus claves y un timeout, y **siempre exige tu confirmación
+  manual** en la UI. No es configurable: es obligatoria.
 
-**Importante — no todos los modelos de Ollama soportan tool-calling estructurado.** Se confirmó que `llama3.2` funciona correctamente; `qwen2.5-coder:7b` no dispara `tool_calls` reales en este entorno (devuelve el JSON como texto plano). La pestaña Agente ya filtra la lista de modelos a los que declaran la capacidad `tools` y, al cargar uno, hace una sonda en tiempo de ejecución que comprueba que emite un `tool_call` de verdad — un modelo que falla de forma sistemática ya no llega a cargarse. Eso no cubre un fallo ocasional de un modelo por lo demás capaz en medio de una conversación real: si lo notas, prueba con otro modelo.
+### Dos comprobaciones antes de cargar un modelo
 
-Ajustes disponibles en "Configuración → 🤖 Agente": `AGENT_MAX_ITERATIONS`, `AGENT_TOOL_TIMEOUT` (por herramienta), `AGENT_RUN_TIMEOUT` (ejecución completa), `AGENT_MAX_OUTPUT_CHARS`, `AGENT_CODE_TOOL_MODE`.
+No todos los modelos saben usar herramientas, y **declarar que saben no basta**. Medido en
+este proyecto:
+
+| Modelo | Declara `tools` | Emite `tool_call` real |
+|---|---|---|
+| `llama3.2` | sí | **sí** |
+| `qwen2.5-coder:7b` | sí | no — devuelve `{"name": ...}` como texto |
+| `.gguf` local (Qwen3.5-9B) | sin metadatos | no — devuelve `<tool_call><function=...>` |
+
+Por eso hay dos filtros en cascada:
+
+1. **Filtro por capacidad** (gratis, sobre metadatos). La lista de modelos del agente solo
+   ofrece los que declaran la capacidad `tools` en Ollama. Los modelos de embeddings
+   desaparecen de ahí.
+2. **Sonda en tiempo de ejecución** (una llamada real, al pulsar *Cargar Modelo*). Pide al
+   modelo que use una herramienta trivial y comprueba que llega un `tool_call`
+   estructurado. Si no llega, **bloquea la carga** y te enseña qué devolvió en su lugar.
+
+La sonda corre para **todos** los proveedores, no solo Ollama — es la única defensa para
+HuggingFace y OpenRouter, que no exponen metadatos de capacidades.
+
+**Lo que la sonda no garantiza:** es una comprobación de una sola llamada. Prueba que el
+modelo *puede* emitir un `tool_call` ante un encargo trivial, no que lo haga de forma
+fiable durante toda una conversación. Un modelo capaz podría fallar puntualmente en una
+respuesta concreta; en ese caso verías el texto crudo como respuesta. Es una limitación
+conocida y aceptada, no un fallo desconocido.
+
+### Ajustes del agente
+
+En *Configuración → 🤖 Agente*: `AGENT_MAX_ITERATIONS`, `AGENT_TOOL_TIMEOUT` (por
+herramienta), `AGENT_RUN_TIMEOUT` (ejecución completa), `AGENT_MAX_OUTPUT_CHARS` y
+`AGENT_CODE_TOOL_MODE`.
+
+El timeout de ejecución se comprueba **entre** pasos del grafo, así que la protección real
+contra cuelgues viene de acotar cada herramienta por separado. Python no puede matar un
+hilo: una llamada colgada a nivel C no es interrumpible por ningún timeout.
+
+---
 
 ## Proveedores de modelos soportados
 
-Configurables desde el panel de "Configuración" o directamente en `src/.env` (`LLM_PROVIDER`):
+Configurables desde *Configuración* o en `src/.env` (`LLM_PROVIDER`):
 
-- **`ollama`** — modelos locales servidos por [Ollama](https://ollama.com) (ej. `llama3.2`, `qwen2.5-coder`).
-- **`huggingface`** — modelos `.gguf` locales (vía `llama-cpp-python`), buscados en la carpeta configurada en `HF_MODELS_PATH`.
-- **`openrouter`** — modelos en la nube vía la API de [OpenRouter](https://openrouter.ai) (requiere `OPENROUTER_API_KEY`).
+- **`ollama`** — modelos locales servidos por [Ollama](https://ollama.com). Recomendado.
+- **`huggingface`** — modelos `.gguf` locales vía `llama-cpp-python`, buscados en
+  `HF_MODELS_PATH`. Ojo: si `torch.cuda.is_available()` es `False`, corren enteros en CPU.
+- **`openrouter`** — modelos en la nube (requiere `OPENROUTER_API_KEY`).
 
-## Corpus
-
-Los documentos se enrutan a dos colecciones Chroma según la extensión del fichero (`src/services/troceado.py`):
-
-- **`codigo`** — `.py`, `.js`, `.ts`, `.java`, `.go`, `.rs`, `.rb`, `.php`, `.cpp`, `.c`, `.cs`. Colección `merlyn_codigo`. Troceado con `RecursiveCharacterTextSplitter.from_language(...)`, que respeta la sintaxis del lenguaje (`chunk_size=1500`, `chunk_overlap=200`).
-- **`notas`** — todo lo demás (PDF, DOCX, MD, TXT, CSV, JSON). Colección `merlyn_notas`. Troceado con `RecursiveCharacterTextSplitter` genérico (`chunk_size=800`, `chunk_overlap=150`).
-
-La recuperación es **densa únicamente** (por embeddings). Se consideró una alternativa que combinaba varias señales de búsqueda y se descartó: en el corpus de evaluación de código, la búsqueda densa sola ya alcanza MRR@5 = 1.0, sin margen que esa alternativa pudiera mejorar. Detalle y condiciones de esa decisión en `docs/superpowers/specs/2026-09-03-merlyn-rag-agente-design.md` (sección 2b).
-
-En la barra lateral de la pestaña Chatear eliges sobre qué corpus (uno o ambos) preguntas.
-
-**Nota sobre datos existentes.** Si ya tenías documentos indexados en la colección única anterior (`personal_asystant`), esos fragmentos no se migran automáticamente a `merlyn_notas`/`merlyn_codigo` — la migración requiere tu autorización explícita y todavía no se ha hecho. Con un `chroma_db/` heredado, las colecciones nuevas empiezan vacías: vuelve a subir tus documentos desde "Gestionar documentos" para que queden indexados en el esquema de dos corpus.
-
-## Recuperación y citas
-
-Cada respuesta del chat muestra, en un desplegable "📄 N fragmentos recuperados", la fuente y la ubicación (página del PDF o rango de caracteres) de cada fragmento usado como contexto — así se puede distinguir "recuperó mal" de "recuperó bien y el modelo respondió mal". Si nada supera el umbral de relevancia (`RAG_SCORE_THRESHOLD`), no se inventa contexto: la UI dice explícitamente que no encontró nada relevante, en vez de colar fragmentos sin filtrar como si fueran buenos.
+---
 
 ## Estructura del proyecto
 
 ```
 Merlyn_2.0.1/
-├── main.py                     # App Streamlit (única interfaz)
-├── requirements.txt
-├── documents/                   # PDFs/DOCX/TXT fuente para indexar en el RAG
-├── chroma_db/                   # Base vectorial (Chroma) + historial de chat (SQLite)
-├── hugging_models/               # Modelos .gguf locales (proveedor huggingface)
-├── tests/                        # Unitarias + evaluación de recuperación (ver "Pruebas")
+├── main.py                       # App Streamlit: las cuatro pestañas
+├── requirements.txt              # Dependencias, todas con version fijada
+├── pytest.ini                    # testpaths y el marcador `ollama`
+├── documents/                    # Documentos fuente para indexar
+├── chroma_db/                    # Base vectorial de produccion + historial SQLite
+├── chroma_db_eval/               # Almacen SEPARADO para la evaluacion
+├── hugging_models/               # Modelos .gguf locales
+├── docs/superpowers/
+│   ├── specs/                    # Documentos de diseno
+│   ├── plans/                    # Planes de implementacion
+│   └── evals/                    # Historico de mediciones de calidad
 └── src/
-    ├── config.py                 # Carga variables de entorno (src/.env) + CORPORA
-    ├── .env                      # Configuración local (no versionar)
-    ├── assets/                   # Avatares del chat
+    ├── config.py                 # Variables de entorno y CORPORA
+    ├── .env                      # Configuracion local (NO versionar)
     ├── models/
-    │   ├── model.py               # ModelManager: lista modelos por proveedor
-    │   ├── capacidades.py         # declara_tools()/filtrar_por_tools(): filtro por capacidad 'tools' (Ollama)
+    │   ├── model.py              # ModelManager: lista modelos por proveedor
+    │   ├── capacidades.py        # Filtro: que modelos declaran la capacidad 'tools'
     │   └── query.py
     ├── services/
-    │   ├── llm_service.py         # build_chat_model() + LLMService (chat con RAG)
-    │   ├── agent_service.py       # AgentService: agente LangGraph con herramientas
-    │   ├── sonda.py                # probar_tool_calling(): sonda en tiempo de ejecución de tool_calls reales
-    │   ├── vectors.py             # ChromaManager: almacén (colecciones, alta, borrado)
-    │   ├── retrieval.py           # Recuperador, Hit, RetrievalResult, assemble_context
-    │   ├── ingest.py               # Carga, enrutado por extensión y troceado de documentos
-    │   ├── troceado.py             # corpus_para() / trocear(): enrutado y splitter por corpus
-    │   └── history_db.py          # HistoryManager: conversaciones en SQLite
+    │   ├── llm_service.py        # build_chat_model() + LLMService (chat con RAG)
+    │   ├── agent_service.py      # AgentService: agente LangGraph con herramientas
+    │   ├── sonda.py              # Sonda: comprueba que el modelo emite tool_calls
+    │   ├── retrieval.py          # Recuperador, Hit, RetrievalResult, assemble_context
+    │   ├── troceado.py           # Enrutado a corpus y troceado por tipo
+    │   ├── ingest.py             # Carga e indexado de documentos
+    │   ├── vectors.py            # ChromaManager: administracion del almacen
+    │   └── history_db.py         # HistoryManager: conversaciones en SQLite
     ├── tools/
-    │   ├── web_tools.py            # web_search / fetch_webpage para el agente
-    │   └── system_tools.py         # run_python_sandboxed + propose_python_code
+    │   ├── web_tools.py          # web_search / fetch_webpage
+    │   └── system_tools.py       # run_python_sandboxed + propose_python_code
     ├── ui/
-    │   ├── view.py                 # Componentes de UI reutilizables (Streamlit)
-    │   └── chat.py                 # on_message, show_chat_history
+    │   ├── view.py               # Componentes de UI reutilizables
+    │   └── chat.py               # Presentacion del historial de chat
     └── utils/
-        ├── web_extractor.py
+        ├── web_extractor.py      # Descarga de paginas, con timeout
         └── print_in_color.py
 ```
 
+---
+
 ## Requisitos
 
-- Python 3.10+
-- [Ollama](https://ollama.com) instalado si vas a usar el proveedor `ollama` (recomendado para empezar).
+- Python 3.14 (ver `.python-version`)
+- [Ollama](https://ollama.com) si vas a usar el proveedor `ollama` (recomendado)
 
 ## Setup
 
@@ -90,15 +190,12 @@ Merlyn_2.0.1/
 git clone <repository_url>
 cd Merlyn_2.0.1
 
-# Crear y activar entorno virtual
 python3 -m venv .venv
 source .venv/bin/activate
-
-# Instalar dependencias
 pip install -r requirements.txt
 ```
 
-Configura `src/.env` (copia/edita las claves necesarias):
+Configura `src/.env`:
 
 ```
 OLLAMA_API_URL="http://localhost:11434/api/generate"
@@ -109,58 +206,128 @@ SYSTEM_PROMPT="..."
 LLM_PROVIDER="ollama"
 HF_MODELS_PATH="hugging_models"
 
+RAG_SCORE_THRESHOLD=0.03
+
 # Solo si usas openrouter/huggingface
 OPENROUTER_API_KEY=""
 HUGGINGFACE_API_TOKEN=""
 ```
 
-Si usas Ollama, descarga los modelos de chat y de embeddings que definas en `.env`:
+Descarga los modelos que definas:
 
 ```bash
-ollama pull llama3.2
-ollama pull nomic-embed-text-v2-moe
+ollama pull llama3.2                 # confirmado: emite tool_calls reales
+ollama pull nomic-embed-text-v2-moe  # embeddings
 ```
 
-## Comandos de ejecución
+## Ejecutar
 
 ```bash
 streamlit run main.py
 ```
 
+---
+
 ## Pruebas
 
-Batería rápida, no necesita Ollama en marcha (marca `ollama` excluida):
+La batería está partida en dos por una razón práctica: la mayoría no necesita ningún
+servicio y corre en segundos, así que puedes ejecutarla constantemente mientras trabajas.
 
-    .venv/bin/python -m pytest tests/ -m "not ollama" -q
+### Rápida — sin Ollama, sin red
 
-Batería completa, incluye una prueba de integración marcada `@pytest.mark.ollama`
-que sí necesita un servidor Ollama accesible:
+```bash
+.venv/bin/python -m pytest tests/ -m "not ollama" -q
+```
 
-    .venv/bin/python -m pytest tests/ -v
+**116 tests en ~3 segundos.** Aritmética pura, contratos, dobles y comprobaciones
+estructurales. Ninguno abre una conexión ni carga un modelo.
 
-Evaluación de calidad de recuperación (requiere Ollama en marcha):
+### Completa — necesita Ollama en marcha
 
-    .venv/bin/python -m tests.eval.medir
+```bash
+.venv/bin/python -m pytest tests/ -q
+```
 
-Imprime `MRR@5` (métrica primaria), `recall@1` y `recall@5` (guardia de
-regresión) sobre un corpus fijo de 15 preguntas (`tests/golden/retrieval.yaml`).
-Los resultados históricos están en `docs/superpowers/evals/`: cualquier cambio
-en la recuperación debe compararse contra ellos.
+Añade la prueba de integración del agente (`tests/integracion/`), marcada con
+`@pytest.mark.ollama`. Indexa un documento con una marca UUID única de esa ejecución y
+comprueba que el agente la referencia en su respuesta — lo que solo puede ocurrir si de
+verdad usó la herramienta de búsqueda. Escribe en `chroma_db_eval/`, nunca en tu almacén
+de producción.
 
-## Gestión de documentos (RAG)
+### Qué cubre cada fichero
 
-Desde la pestaña "Gestionar documentos" puedes:
+| Fichero | Tests | Qué comprueba |
+|---|---|---|
+| `tests/test_entorno.py` | 4 | Dependencias, versión de Python, umbral > 0 |
+| `unit/test_capacidades.py` | 12 | El filtro falla cerrado ante metadatos raros |
+| `unit/test_sonda.py` | 12 | La sonda degrada en vez de lanzar |
+| `unit/test_capas.py` | 12 | Los servicios no importan la UI; código retirado no vuelve |
+| `unit/test_estado_vacio.py` | 11 | Nada devuelve resultados sin filtrar como si estuvieran filtrados |
+| `unit/test_contrato_recuperacion.py` | 10 | `Hit`/`RetrievalResult`, citas, localizadores |
+| `unit/test_metricas.py` | 10 | Aritmética de MRR y recall |
+| `unit/test_view.py` | 8 | Filtro y avisos de la barra lateral |
+| `unit/test_documentacion.py` | 8 | Este Readme no describe lo que ya no existe |
+| `unit/test_troceado.py` | 7 | Enrutado por extensión y troceado por lenguaje |
+| `unit/test_fusion_resultados.py` | 6 | Fusión multi-corpus y etiquetado por fragmento |
+| `unit/test_set_dorado.py` | 4 | El set de preguntas es válido y sin ambigüedad |
+| `unit/test_timeouts_herramientas.py` | 3 | Las herramientas de red llevan timeout |
+| `unit/test_config_viva.py` | 3 | La UI no ofrece controles que el código ignora |
+| `unit/test_corpus_fijo.py` | 2 | El corpus de evaluación no ha derivado |
+| `unit/test_prompt_citas.py` | 2 | El prompt pide citar y prohíbe inventar |
+| `unit/test_agent_rag_tool.py` | 2 | La herramienta RAG del agente devuelve texto útil |
+| `integracion/test_agente_rag.py` | 1 | El agente usa la herramienta de verdad |
 
-- Subir archivos (código o notas: PDF, DOCX, TXT, MD, CSV, JSON) para indexarlos en el corpus correspondiente.
-- Ver el listado de fuentes ya indexadas y el número de fragmentos (chunks).
-- Eliminar una fuente individual de la base vectorial.
-- Reindexar o resetear la base de datos completa.
+### Medir la calidad de la recuperación
+
+```bash
+.venv/bin/python -m tests.eval.medir
+```
+
+No es un test que pase o falle: imprime **MRR@5** sobre un conjunto fijo de 15 preguntas
+con respuesta conocida, más `recall@1` y `recall@5`. Es el número contra el que se compara
+cualquier cambio en la recuperación.
+
+El corpus de evaluación (`tests/fixtures/corpus/`) está congelado a propósito: si cambiara,
+los números dejarían de ser comparables entre ejecuciones, que es lo único que les da
+valor. Un test lo vigila.
+
+Para calibrar el umbral de relevancia:
+
+```bash
+.venv/bin/python -m tests.eval.calibrar
+```
+
+Barre varios valores e imprime, por cada uno, MRR@5, recall, cuántas preguntas quedan sin
+respuesta y cuántos fragmentos devuelve de media.
+
+---
+
+## Gestión de documentos
+
+Desde la pestaña *Gestionar documentos*:
+
+- Subir archivos (PDF, DOCX, TXT, MD) para indexarlos. Se enrutan solos al corpus que les
+  corresponde según su extensión.
+- Ver las fuentes indexadas en cada corpus y su número de fragmentos.
+- Eliminar una fuente concreta.
+
+Si tenías documentos indexados con el esquema anterior de colección única, necesitan
+reindexarse: la app ya no lee esa colección.
 
 ## Historial de conversación
 
-El historial se persiste en SQLite (`chroma_db/chat_history.db`), soporta múltiples conversaciones (crear, renombrar, eliminar, cambiar entre ellas) y sobrevive a reinicios de la app.
+Se persiste en SQLite (`chroma_db/chat_history.db`), soporta varias conversaciones
+(crear, renombrar, eliminar, cambiar) y sobrevive a reinicios. Las conversaciones del
+agente se guardan aparte (`kind='agent'`), con su traza de herramientas.
+
+---
 
 ## Roadmap / ideas pendientes
 
-- Autenticación de usuarios.
-- Resumen automático de mensajes antiguos del historial (activable por flag), conservando fecha/hora del resumen.
+- Autenticación de usuarios y aislamiento por usuario.
+- Resumen automático de mensajes antiguos del historial.
+- Conectar el tamaño de contexto del modelo (`num_ctx`), hoy no configurable.
+- Reranking con cross-encoder, si la métrica llega a justificarlo.
+- Búsqueda híbrida densa + léxica: descartada con datos (ver
+  `docs/superpowers/specs/2026-09-03-merlyn-rag-agente-design.md`, §2b). El camino de
+  vuelta está documentado ahí por si el uso real lo justifica.

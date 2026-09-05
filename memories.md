@@ -1,3 +1,193 @@
+# Merlyn — registro de trabajo
+
+> Lo de arriba es el estado actual. Lo de abajo, a partir de
+> **"Histórico"**, son notas del origen del proyecto: se conservan como registro,
+> pero sus comandos e instrucciones están caducados. No los sigas.
+
+---
+
+## 2026-09-03 / 09-05 — Reconstrucción de la recuperación y del agente
+
+Dos planes completos, 38 commits, de 3 scripts sin asserts a **117 tests**.
+
+### El problema de partida
+
+Dos quejas concretas: las respuestas del RAG eran malas, y el agente no era de fiar.
+
+### Lo que se encontró al medir
+
+El defecto central no era el modelo ni los embeddings. Era que
+`ChromaManager.get_context_from_query()` tenía un fallback silencioso: cuando el umbral de
+relevancia descartaba todos los fragmentos, **devolvía los descartados igualmente**. El LLM
+recibía contexto irrelevante creyendo que había pasado un filtro.
+
+Medido sobre los documentos reales: **el fallback saltaba en 3 de cada 5 consultas
+típicas**. El sistema funcionaba, de hecho, sin ningún filtro de relevancia, aparentando
+filtrar.
+
+Además, ese método pegaba los textos con un `join` que descartaba origen, página y score,
+de modo que era imposible citar nada o diagnosticar por qué una respuesta había salido mal.
+
+### Lo que se construyó
+
+**Recuperación**
+- Dos corpus (`notas`, `codigo`) con troceado propio; el código se trocea respetando la
+  sintaxis del lenguaje.
+- `Recuperador` / `Hit` / `RetrievalResult` conservan fuente, localizador y score.
+- Estado vacío explícito: si nada supera el umbral, se dice, no se rellena con lo menos malo.
+- Modo degradado visible: si la puntuación falla, se degrada y **se avisa**, en vez de
+  presentar un `0.0` como si fuera una medida.
+- Citas numeradas `[1]`, `[2]` en el prompt y en la UI.
+- Umbral calibrado a `0.03` contra un conjunto de preguntas de referencia.
+
+**Agente**
+- Filtro por capacidad `tools` (metadatos, gratis) + sonda en tiempo de ejecución (una
+  llamada real) antes de cargar. Dos capas, porque declarar la capacidad no basta.
+- Timeout en `fetch_webpage`, que podía colgar el agente indefinidamente.
+- Retirado el parche que disfrazaba el JSON crudo, y tres controles de UI que el código
+  ignoraba.
+
+**Instrumento de medida**
+- Corpus fijo de 26 documentos + 15 preguntas doradas.
+- `tests/eval/medir.py` → MRR@5, recall@1, recall@5.
+- `tests/eval/calibrar.py` → barrido de umbrales.
+- Almacén de evaluación separado (`chroma_db_eval/`) del de producción.
+
+### Resultados medidos
+
+| | antes | después |
+|---|---|---|
+| Fallback silencioso | 3 de 5 consultas | eliminado |
+| Umbral | `0.1`, heredado a ojo | `0.03`, calibrado |
+| MRR@5 | no había forma de medirlo | **0.9222** |
+| Preguntas sin respuesta | 2 de 15 (tras quitar el fallback) | 0 de 15 |
+| Tests | 3 scripts con `print()`, 0 asserts | **117** (116 rápidos + 1 integración) |
+| Interfaces | 2, divergiendo | 1 |
+
+Sobre los modelos, medido y no supuesto:
+
+| Modelo | Declara `tools` | Emite `tool_call` |
+|---|---|---|
+| `llama3.2` | sí | **sí** |
+| `qwen2.5-coder:7b` | sí | no — JSON como texto |
+| `.gguf` Qwen3.5-9B | sin metadatos | no — XML `<tool_call>` |
+
+---
+
+## Decisiones que conviene recordar
+
+**Se descartó la búsqueda híbrida (RRF + BM25).** El argumento original era que los
+embeddings densos fallan con identificadores exactos. Medido: el corpus de código puntúa
+**MRR = 1.0000 con búsqueda densa sola**, incluidas las cuatro preguntas de identificador
+exacto. La híbrida no tenía nada que mejorar.
+
+*Condición de reversión, documentada en el spec §2b:* el corpus de evaluación son 10
+ficheros con nombres deliberadamente distintos. Un repo real tiene cientos de funciones con
+nombres parecidos, que es donde la densa se degrada. Si la recuperación sobre código
+resulta pobre en uso real, el camino es endurecer el corpus con identificadores similares,
+confirmar que el MRR de `codigo` baja de 1.0, y entonces construirla **con una métrica
+capaz de demostrar que aporta**.
+
+**La confirmación manual de código es obligatoria y no configurable.** Había un flag que se
+leía, se mostraba y se guardaba, pero nunca se consultaba. Se retiró en vez de conectarlo:
+el valor seguro era el comportamiento real.
+
+**`chroma_db_eval/` está separado de `chroma_db/` a propósito.** Durante el trabajo, el
+arnés de evaluación escribía en el almacén de producción del usuario. Se separó.
+
+---
+
+## Lo que se aprendió (vale más que el código)
+
+**El instrumento de medida estuvo mal cuatro veces**, y las cuatro el síntoma fue un número
+de aspecto perfectamente razonable:
+
+1. El corpus era más pequeño que `k` → recall@5 = 100% por aritmética, no por calidad.
+2. La métrica estaba en su techo → no podía mostrar mejora aunque la hubiera.
+3. Los rangos contaban fragmentos en vez de documentos → el troceado los habría movido sin
+   que cambiara la calidad.
+4. `medir.py` medía una réplica del código viejo, no el `Recuperador` real → reportaba
+   0.9222 mientras el sistema puntuaba 0.7889.
+
+Ninguno se detectó mirando el número. Todos, preguntando *qué mide exactamente*.
+
+**Cuatro defectos de la misma familia en el código del agente**: una comprobación que
+parecía defensiva y dejaba pasar un caso. Lo que los cerró no fue parchear cada caso nuevo,
+sino cambiar la pregunta:
+
+- **Lista negra** — *"he visto que falla con X, blindo X"*. Se pudre: la siguiente forma
+  rara vuelve a colarse.
+- **Lista blanca** — *"acepto exactamente esto, todo lo demás degrada"*. No se pudre.
+
+**Una corrección puede ser peor que el fallo.** `declara_tools` primero lanzaba una
+excepción (ruidoso, visible). La primera corrección la hizo devolver `True` para
+`"sin-tools"` — silenciosa y falsa. Sustituir un fallo que grita por uno que miente es un
+retroceso.
+
+**Un test estructural no es malo; usarlo para verificar comportamiento sí.** Un test que
+buscaba cadenas en `main.py` fallaba ante un refactor que preservaba el comportamiento y
+pasaba ante uno que lo rompía. Se sustituyó por tests con dobles, y se comprobó rompiendo
+el código a propósito: cada mutación tumbó su test.
+
+**Reconocer formas de fallo conocidas no escala.** El parche buscaba respuestas que
+empezaran por `{`. De los tres modelos medidos, cazaba uno. La sonda, que solo pregunta
+*"¿llegó un `tool_call` estructurado?"*, los caza todos.
+
+---
+
+## Trabajo futuro
+
+### Merecería la pena
+
+- **Conectar `num_ctx`.** El control *Context Size* se retiró porque no llegaba al modelo.
+  Conectarlo de verdad es funcionalidad nueva, no un arreglo.
+- **"Max History" no hace nada en la pestaña Agente.** Se renderiza pero el agente pasa el
+  historial completo. Es la misma clase de control muerto que ya se limpió en otro sitio.
+- **La sonda no tiene timeout propio.** Es una llamada bloqueante en la ruta de carga,
+  añadida por el mismo trabajo cuya tesis es que nada debe colgar el agente. Un Ollama
+  atascado dejaría el spinner girando.
+- **La limpieza del test de integración no limpia.** `ChromaManager.delete()` borra y
+  reinicializa la colección, así que en `chroma_db_eval/` se acumulan colecciones
+  `agente_*` huérfanas. Inofensivo para los datos reales, pero crece sin límite.
+- **`WEB_SEARCH_PROVIDER` sigue en `config.py` sin que nadie lo lea.** Es la misma
+  configuración muerta que se limpió; se escapó porque el test solo prohíbe la palabra
+  "tavily".
+
+### Si el uso real lo pide
+
+- Búsqueda híbrida, bajo la condición de reversión descrita arriba.
+- Reranking con cross-encoder. Rinde cuando ya hay buena recuperación base; hoy no habría
+  cómo demostrar que aporta.
+- Autenticación y aislamiento por usuario.
+- Resumen automático de mensajes antiguos del historial.
+
+### Deudas menores anotadas
+
+- `sonda.py` llama a `__str__`/`__repr__` fuera del `try` en tres sitios. Solo alcanzable
+  con objetos patológicos; aparcado a conciencia.
+- `TAVILY_API_KEY` y `AGENT_CODE_REQUIRE_CONFIRM` siguen en `src/.env` como claves
+  huérfanas. Inertes; se pueden borrar cuando quieras.
+- El mensaje del commit `b9f1b15` contiene una afirmación que después se corrigió en el
+  código. No se reescribió la historia.
+
+---
+
+## Dónde está la documentación
+
+- `docs/superpowers/specs/` — diseño y decisiones, con sus porqués.
+- `docs/superpowers/plans/` — los dos planes de implementación, tarea a tarea.
+- `docs/superpowers/evals/` — histórico de mediciones de calidad, con la tabla de
+  calibración del umbral.
+
+---
+---
+
+# Histórico
+
+> A partir de aquí, notas del origen del proyecto. **Caducadas**: mencionan Chainlit y
+> NiceGUI (retiradas), comandos que ya no existen y una estructura anterior. Se conservan
+> como registro de cómo empezó esto.
+
 # Python + Ollama + Streamlit -> Interactuar con modelos de IA locales
 
 Si estás buscando una solución para interactuar directamente con modelos de IA locales con Ollama, Te voy a mostrar una forma facil y eficaz de dar los primeros pasos para tu proyecto.
