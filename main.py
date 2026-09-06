@@ -5,7 +5,7 @@ from dotenv import set_key
 from src.models.model import ModelManager
 from src.services.llm_service import LLMService
 from src.services.agent_service import AgentService, history_to_messages
-from src.tools.system_tools import run_python_sandboxed
+from src.tools.system_tools import run_python_sandboxed, estadisticas_ejecuciones
 from src.tools.note_tools import guardar_nota_en_disco
 import src.services.ingest as ingest
 from src.ui.view import View, QueryChatForm
@@ -623,6 +623,12 @@ def main():
             agent_code_mode = st.selectbox("Modo de ejecución de código (AGENT_CODE_TOOL_MODE)", options=["disabled", "python_subprocess"], index=["disabled", "python_subprocess"].index(cfg.AGENT_CODE_TOOL_MODE) if cfg.AGENT_CODE_TOOL_MODE in ["disabled", "python_subprocess"] else 0)
             if agent_code_mode != "disabled":
                 st.warning("⚠️ La ejecución de código corre con los permisos del sistema operativo del usuario. No hay sandbox de filesystem/red.")
+            num_ejecuciones, bytes_ejecuciones = estadisticas_ejecuciones()
+            mb_ejecuciones = bytes_ejecuciones / (1024 * 1024)
+            st.caption(
+                f"📂 ~/.merlyn/ejecuciones acumula {num_ejecuciones} ejecución(es) "
+                f"guardadas ({mb_ejecuciones:.1f} MB). Nunca se borran automáticamente."
+            )
             agent_files_root = st.text_input(
                 "Carpeta raíz de lectura de la herramienta leer_fichero (AGENT_FILES_ROOT)",
                 value=cfg.AGENT_FILES_ROOT or "",

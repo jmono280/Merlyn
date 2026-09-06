@@ -280,3 +280,38 @@ def test_proceso_real_ejecucion_normal_sin_hijos_da_la_salida_esperada(monkeypat
     assert "hola mundo" in salida
     assert directorio.exists()
     assert directorio.parent == base
+
+
+# ── estadisticas_ejecuciones (Feature C2: visibilidad de ~/.merlyn/ejecuciones) ──
+# Nada aqui borra directorios -- la funcion es solo lectura, ver su
+# docstring. Los tests comprueban que cuenta y suma bien, no que decida
+# nada sobre limpieza (no hay tal decision).
+
+
+def test_sin_base_de_ejecuciones_devuelve_cero_y_cero(tmp_path, monkeypatch):
+    """BASE_EJECUCIONES aun no existe (nunca se confirmo una ejecucion):
+    no debe lanzar, y el resultado debe ser (0, 0), no un error."""
+    monkeypatch.setattr(system_tools, "BASE_EJECUCIONES", tmp_path / "nunca-creada")
+
+    numero, total_bytes = system_tools.estadisticas_ejecuciones()
+
+    assert (numero, total_bytes) == (0, 0)
+
+
+def test_cuenta_directorios_y_suma_el_tamano_de_sus_ficheros(tmp_path, monkeypatch):
+    base = tmp_path / "ejecuciones"
+    base.mkdir()
+    d1 = base / "20260101-120000"
+    d2 = base / "20260101-120001"
+    d1.mkdir()
+    d2.mkdir()
+    (d1 / "salida.txt").write_bytes(b"a" * 10)
+    (d2 / "salida.csv").write_bytes(b"b" * 25)
+    (d2 / "sub").mkdir()
+    (d2 / "sub" / "otro.txt").write_bytes(b"c" * 5)
+    monkeypatch.setattr(system_tools, "BASE_EJECUCIONES", base)
+
+    numero, total_bytes = system_tools.estadisticas_ejecuciones()
+
+    assert numero == 2
+    assert total_bytes == 10 + 25 + 5

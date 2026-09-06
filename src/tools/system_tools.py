@@ -69,6 +69,29 @@ def _nuevo_directorio_ejecucion() -> Path:
             intento += 1
 
 
+def estadisticas_ejecuciones() -> tuple[int, int]:
+    """Cuenta cuantos directorios de ejecucion hay bajo BASE_EJECUCIONES y
+    su tamano total en bytes, sumando todos los ficheros que contengan.
+
+    Solo lectura: nada aqui borra ni modifica esos directorios -- son
+    resultados del usuario y la decision de limpiarlos (si alguna vez se
+    toma) no es de esta funcion. Existe solo para que la UI pueda mostrar
+    que ese directorio crece sin limite (ver main.py, pestaña
+    Configuracion), en vez de dejarlo invisible.
+
+    Devuelve (0, 0) si BASE_EJECUCIONES todavia no existe (nunca se ha
+    confirmado una ejecucion), en vez de lanzar."""
+    if not BASE_EJECUCIONES.is_dir():
+        return 0, 0
+    directorios = [d for d in BASE_EJECUCIONES.iterdir() if d.is_dir()]
+    total_bytes = 0
+    for directorio in directorios:
+        for ruta in directorio.rglob("*"):
+            if ruta.is_file():
+                total_bytes += ruta.stat().st_size
+    return len(directorios), total_bytes
+
+
 def _matar_grupo_de_procesos(proc: subprocess.Popen) -> None:
     """Termina TODO el grupo de procesos que arranco `proc`, no solo ese
     proceso. `subprocess.run`/`Popen.communicate(timeout=...)` solo matan al

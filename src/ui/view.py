@@ -201,27 +201,32 @@ class View:
         total_docs = sum(manager.count_documents() for manager in managers.values())
         st.write(f"**Total chunks in database:** {total_docs}")
 
-        hay_documentos = False
+        # Cada corpus se muestra siempre, tenga o no documentos: un corpus
+        # vacio omitido en silencio se lee como un descuido, no como un
+        # hecho constatado (el agente ya no calla esto -- ver
+        # src.tools.corpus_tools.listar_documentos, que reutiliza la misma
+        # pareja get_unique_sources()/count_documents() de ChromaManager).
         for corpus, manager in managers.items():
+            fragmentos = manager.count_documents()
+            st.write(f"### Corpus «{corpus}» ({fragmentos} fragmentos):")
             sources = manager.get_unique_sources()
             if not sources:
+                st.info(f"Sin documentos en el corpus «{corpus}».")
                 continue
-            hay_documentos = True
-            st.write(f"### Corpus «{corpus}»:")
             for source in sources:
+                # Las fuentes se guardan como rutas absolutas; se muestra
+                # solo el nombre de fichero, mas legible para el usuario.
+                nombre = os.path.basename(source)
                 col1, col2 = st.columns([0.8, 0.2])
                 with col1:
-                    st.markdown(f"- 📄 {source}")
+                    st.markdown(f"- 📄 {nombre}")
                 with col2:
                     if st.button("🗑️", key=f"del_{corpus}_{source}"):
                         if manager.delete_source(source):
-                            st.success(f"Eliminado: {source}")
+                            st.success(f"Eliminado: {nombre}")
                             st.rerun()
                         else:
-                            st.error(f"Error al eliminar {source}")
-
-        if not hay_documentos:
-            st.info("No documents found in database.")
+                            st.error(f"Error al eliminar {nombre}")
 
         st.markdown("---")
 
