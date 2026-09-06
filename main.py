@@ -64,7 +64,7 @@ def _switch_conversation(history_db: HistoryManager, conv_id: int):
 def _sidebar_conversations(history_db: HistoryManager):
     st.sidebar.markdown("### 💬 Conversaciones")
 
-    if st.sidebar.button("➕ Nueva conversación", use_container_width=True):
+    if st.sidebar.button("➕ Nueva conversación", width="stretch"):
         cid = history_db.create_conversation()
         _switch_conversation(history_db, cid)
         st.rerun()
@@ -106,7 +106,7 @@ def _sidebar_conversations(history_db: HistoryManager):
                 if st.button(
                     conv["title"],
                     key=f"conv_{conv['id']}",
-                    use_container_width=True,
+                    width="stretch",
                     type="primary" if is_active else "secondary",
                 ):
                     _switch_conversation(history_db, conv["id"])
@@ -275,7 +275,7 @@ def main():
 
                 on_message(query_text, response, elapsed_time, history_manager=history_db, conversation_id=conv_id)
 
-        if st.sidebar.button("🗑️ Limpiar chat", use_container_width=True):
+        if st.sidebar.button("🗑️ Limpiar chat", width="stretch"):
             history_db.clear_history(conv_id)
             st.session_state.chat_history = []
             st.rerun()
@@ -515,7 +515,7 @@ def main():
             )
             col1, col2 = st.columns(2)
             with col1:
-                if st.button("▶️ Ejecutar", use_container_width=True, type="primary"):
+                if st.button("▶️ Ejecutar", width="stretch", type="primary"):
                     with st.spinner("Ejecutando..."):
                         result, directorio_ejecucion = run_python_sandboxed(
                             st.session_state.pending_code_proposal
@@ -529,7 +529,7 @@ def main():
                     st.session_state.pending_code_proposal = None
                     st.rerun()
             with col2:
-                if st.button("✖️ Cancelar", use_container_width=True):
+                if st.button("✖️ Cancelar", width="stretch"):
                     history_db.save_message(
                         agent_conv_id, "assistant", "Ejecución cancelada por el usuario."
                     )
@@ -583,7 +583,7 @@ def main():
                     st.session_state.pending_note_proposal = None
                     st.rerun()
 
-        if st.sidebar.button("🗑️ Limpiar chat del agente", use_container_width=True):
+        if st.sidebar.button("🗑️ Limpiar chat del agente", width="stretch"):
             history_db.clear_history(agent_conv_id)
             st.rerun()
 
@@ -635,7 +635,7 @@ def main():
                 "ni siquiera con «..» o enlaces simbólicos que apunten fuera."
             )
 
-        if st.button("💾 Guardar configuración", use_container_width=True, type="primary"):
+        if st.button("💾 Guardar configuración", width="stretch", type="primary"):
             _save_cfg("IA_NAME", ia_name)
             _save_cfg("SYSTEM_PROMPT", system_prompt)
             _save_cfg("RAG_N_RESULTS", int(rag_n))

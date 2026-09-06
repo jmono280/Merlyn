@@ -146,29 +146,40 @@ class View:
             st.caption(f"📦 Ollama: {texto_modelos}")
 
         params = st.text_input("Temperatura:", value=str(cfg.DEFAULT_TEMPERATURE))
-        MAX_HISTORY = st.number_input(
-            "Max History", min_value=1, max_value=10, value=cfg.DEFAULT_MAX_HISTORY, step=1
-        )
+        # Max History solo lo usa la pestaña Chatear (main.py lee
+        # view._max_history al construir el historial de la conversacion);
+        # la pestaña Agente pasa siempre limit=200 y nunca lee este
+        # atributo. Ofrecerlo tambien ahi prometeria un control que no hace
+        # nada -- mismo defecto que ya resuelven, de forma condicional,
+        # solo_con_tools y la casilla "Solo modelos gratuitos" mas arriba;
+        # solo_con_tools es aqui, igual que alli, la unica senal que
+        # distingue Chatear (False) de Agente (True).
+        MAX_HISTORY = None
+        if not solo_con_tools:
+            MAX_HISTORY = st.number_input(
+                "Max History", min_value=1, max_value=10, value=cfg.DEFAULT_MAX_HISTORY, step=1
+            )
         # `not selected_model` cubre tanto None (nada elegido, p.ej. lista
         # filtrada vacia) como "" (custom_model de OpenRouter borrado tras
         # escribirlo): sin esto el boton quedaba activo y pulsarlo llamaba a
         # la sonda con model_name=None, mostrando un error desconcertante
         # sobre un modelo llamado "None" en vez de pedir elegir uno.
         load_disabled = not selected_model or (is_model_loaded and selected_model == loaded_model_name)
-        load_button = st.button("🚀 Cargar Modelo", use_container_width=True, disabled=load_disabled)
+        load_button = st.button("🚀 Cargar Modelo", width="stretch", disabled=load_disabled)
 
         unload_button = False
         if is_model_loaded:
             unload_button = st.button(
                 "📥 Descargar Modelo",
-                use_container_width=True,
+                width="stretch",
                 type="primary",
             )
 
         if selected_model:
             self._current_model_name = selected_model
             self._current_temperature = float(params)
-            self._max_history = int(MAX_HISTORY)
+            if MAX_HISTORY is not None:
+                self._max_history = int(MAX_HISTORY)
 
         return {"load": load_button, "unload": unload_button}
 

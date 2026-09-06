@@ -417,6 +417,31 @@ def test_checkbox_gratis_desmarcado_se_reenvia_como_false(monkeypatch):
     assert mm.solo_gratis_valores == [False]
 
 
+def test_max_history_se_ofrece_en_chatear_no_en_agente(monkeypatch):
+    """Max History solo tiene efecto en la pestaña Chatear (main.py lee
+    view._max_history al construir el historial); la pestaña Agente pasa
+    siempre limit=200 y nunca lee ese atributo. Ofrecerlo tambien en Agente
+    prometeria un control decorativo -- misma clase de defecto que
+    solo_con_tools y el checkbox de gratuitos ya resuelven condicionalmente."""
+    etiquetas = []
+    _parchear_streamlit(monkeypatch, selected_model="llama3.2")
+
+    def fake_number_input(label, **kwargs):
+        etiquetas.append(label)
+        return kwargs.get("value", 1)
+
+    monkeypatch.setattr(view_mod.st, "number_input", fake_number_input)
+
+    v_chatear = View(_ModelManagerFalso(["llama3.2"]))
+    v_chatear.show_model_selection(solo_con_tools=False)
+    assert "Max History" in etiquetas
+
+    etiquetas.clear()
+    v_agente = View(_ModelManagerFalso(["llama3.2"]))
+    v_agente.show_model_selection(solo_con_tools=True)
+    assert "Max History" not in etiquetas
+
+
 def test_checkbox_gratis_no_afecta_a_ollama_aunque_este_marcado_en_otra_llamada(monkeypatch):
     """Como no se muestra para ollama, get_available_models debe recibir
     solo_gratis=False por defecto -- no hay casilla que pueda haberlo

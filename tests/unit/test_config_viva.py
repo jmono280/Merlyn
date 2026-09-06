@@ -35,3 +35,12 @@ def test_no_se_ofrece_context_size_que_no_llega_al_modelo():
     assert "Context Size" not in VIEW
     assert "_context_size" not in VIEW
     assert "DEFAULT_CONTEXT_SIZE" not in CONFIG
+
+
+def test_no_sobrevive_web_search_provider_sin_lector():
+    """src.tools.web_tools usa `ddgs` fijo; el control de la UI para elegir
+    proveedor de busqueda ya se retiro, pero la variable de config
+    sobrevivio sin que nadie la leyera. Debe desaparecer del todo, no solo
+    de la UI."""
+    assert "WEB_SEARCH_PROVIDER" not in CONFIG
+    assert "WEB_SEARCH_PROVIDER" not in MAIN

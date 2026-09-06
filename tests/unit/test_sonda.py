@@ -1,4 +1,6 @@
 """Sonda de tool-calling. No habla con Ollama: se inyecta un modelo doble."""
+import time
+
 from src.services.sonda import ResultadoSonda, probar_tool_calling
 
 
@@ -133,4 +135,50 @@ def test_se_ejecuto_es_true_cuando_tool_calls_tiene_forma_inesperada():
     r = probar_tool_calling(
         "ollama", "da-igual", modelo=_ModeloDoble(_RespuestaConToolCallsComoDict())
     )
+    assert r.se_ejecuto is True
+
+
+# ── Timeout propio de la sonda ──────────────────────────────────────────────
+# ChatOllama no admite un timeout propio: un Ollama ocupado o bloqueado
+# dejaba la llamada de la sonda (y con ella el spinner "Comprobando que el
+# modelo usa herramientas...") girando para siempre. La sonda ahora acota
+# cuanto tarda ELLA en devolver el control corriendo la llamada en un hilo
+# daemon con plazo; no puede cancelar la llamada de red en si (Python no
+# mata hilos), solo dejar de esperarla.
+
+
+class _ModeloLento:
+    """Simula un modelo cuya llamada real tarda mas que el plazo de la
+    sonda -- el caso de un Ollama ocupado o bloqueado que nunca responde."""
+
+    def __init__(self, segundos):
+        self._segundos = segundos
+
+    def bind_tools(self, herramientas):
+        return self
+
+    def invoke(self, _mensaje):
+        time.sleep(self._segundos)
+        return _RespuestaConToolCall()
+
+
+def test_si_se_agota_el_plazo_no_soporta_y_no_se_ejecuto():
+    """Cumplido el plazo, la sonda debe devolver el control con un
+    detalle legible -- nunca colgarse ni fingir que el modelo fallo la
+    comprobacion de verdad (se_ejecuto=False: no se llego a observar nada)."""
+    r = probar_tool_calling(
+        "ollama", "da-igual", modelo=_ModeloLento(2.0), timeout=0.05
+    )
+    assert r.soporta is False
+    assert r.se_ejecuto is False
+    assert "0.05" in r.detalle
+
+
+def test_una_sonda_normal_no_se_ve_afectada_por_el_plazo():
+    """Con un modelo que responde rapido, pasar un `timeout` explicito no
+    debe cambiar el resultado de siempre."""
+    r = probar_tool_calling(
+        "ollama", "da-igual", modelo=_ModeloDoble(_RespuestaConToolCall()), timeout=5.0
+    )
+    assert r.soporta is True
     assert r.se_ejecuto is True

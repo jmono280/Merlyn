@@ -8,11 +8,13 @@ tool_call estructurado, mientras que `llama3.2` si lo emite. Esta sonda hace
 una llamada minima antes de que el usuario gaste una conversacion
 descubriendolo.
 """
+import threading
 import time
 from dataclasses import dataclass
 
 from langchain_core.tools import tool
 
+import src.config as cfg
 from src.services.llm_service import build_chat_model
 
 
@@ -58,7 +60,9 @@ def _nombre_de_la_llamada(llamada) -> str:
     return f"(forma inesperada de tool_call: {llamada!r})"
 
 
-def probar_tool_calling(provider: str, model_name: str, modelo=None) -> ResultadoSonda:
+def probar_tool_calling(
+    provider: str, model_name: str, modelo=None, timeout: float = None
+) -> ResultadoSonda:
     """Pide al modelo que llame a una herramienta trivial y comprueba si lo hace.
 
     Es una heuristica de una sola llamada, no una garantia. Que la sonda
@@ -72,15 +76,55 @@ def probar_tool_calling(provider: str, model_name: str, modelo=None) -> Resultad
     estructurado (el campo `detalle` es lo que permite distinguirlos).
 
     modelo: doble inyectable para los tests. Si se omite, se construye el real.
+
+    timeout: limite en segundos para la llamada real al modelo (por defecto
+    cfg.AGENT_TOOL_TIMEOUT). ChatOllama no expone un parametro de timeout
+    propio, asi que la llamada (construccion del modelo incluida cuando no
+    se inyecta `modelo`) corre en un hilo aparte y esta funcion solo espera
+    hasta `timeout`. IMPORTANTE -- esto acota cuanto tarda ESTA FUNCION en
+    devolver el control, no la llamada de red en si: Python no tiene forma
+    de matar un hilo en marcha, asi que si se agota el plazo la peticion al
+    modelo puede seguir en curso en segundo plano, sin que nadie llegue a
+    leer su resultado. Es preferible a un spinner que gira para siempre en
+    la UI, pero no es una garantia de que no quede nada corriendo -- el
+    hilo se lanza como daemon precisamente para que, aunque quede colgado,
+    no le impida salir al proceso.
     """
+    if timeout is None:
+        timeout = cfg.AGENT_TOOL_TIMEOUT
     inicio = time.time()
-    try:
-        if modelo is None:
-            modelo = build_chat_model(provider, model_name, temperature=0.0)
-        respuesta = modelo.bind_tools([_sonda_eco]).invoke(
-            "Llama a la herramienta _sonda_eco con valor='ok'."
+    resultado_hilo: dict = {}
+
+    def _llamar():
+        try:
+            m = modelo
+            if m is None:
+                m = build_chat_model(provider, model_name, temperature=0.0)
+            resultado_hilo["respuesta"] = m.bind_tools([_sonda_eco]).invoke(
+                "Llama a la herramienta _sonda_eco con valor='ok'."
+            )
+        except Exception as e:  # noqa: BLE001 -- se reporta via resultado_hilo, no se pierde
+            resultado_hilo["excepcion"] = e
+
+    hilo = threading.Thread(target=_llamar, daemon=True)
+    hilo.start()
+    hilo.join(timeout=timeout)
+
+    if hilo.is_alive():
+        return ResultadoSonda(
+            soporta=False,
+            detalle=(
+                f"La sonda no respondio dentro de los {timeout}s de plazo. "
+                "Ollama puede estar ocupado o bloqueado; la peticion podria "
+                "seguir en marcha en segundo plano (no se puede cancelar un "
+                "hilo ya lanzado), pero esta comprobacion ya no espera mas."
+            ),
+            segundos=time.time() - inicio,
+            se_ejecuto=False,
         )
-    except Exception as e:
+
+    if "excepcion" in resultado_hilo:
+        e = resultado_hilo["excepcion"]
         return ResultadoSonda(
             soporta=False,
             detalle=f"La sonda no pudo ejecutarse: {type(e).__name__}: {e}",
@@ -88,6 +132,7 @@ def probar_tool_calling(provider: str, model_name: str, modelo=None) -> Resultad
             se_ejecuto=False,
         )
 
+    respuesta = resultado_hilo["respuesta"]
     segundos = time.time() - inicio
     llamadas = getattr(respuesta, "tool_calls", None)
     # Se valida el continente (lista/tupla) ademas del contenido (el primer

@@ -75,7 +75,12 @@ AGENT_MAX_ITERATIONS   = int(os.getenv("AGENT_MAX_ITERATIONS", 10))
 AGENT_TOOL_TIMEOUT     = int(os.getenv("AGENT_TOOL_TIMEOUT", 30))       # por-tool, segundos
 AGENT_RUN_TIMEOUT      = int(os.getenv("AGENT_RUN_TIMEOUT", 120))       # pared completa, segundos
 AGENT_MAX_OUTPUT_CHARS = int(os.getenv("AGENT_MAX_OUTPUT_CHARS", 8000))
-WEB_SEARCH_PROVIDER    = os.getenv("WEB_SEARCH_PROVIDER", "ddgs")       # unico proveedor implementado
+# NOTA: la variable de config para elegir proveedor de busqueda web se
+# retiro de aqui. src.tools.web_tools usa `ddgs` fijo (unico proveedor
+# implementado); el control de la UI para elegirlo ya se habia retirado
+# antes, y esa variable sobrevivio en este fichero sin que nadie la
+# leyera -- exactamente la "configuracion muerta" que el spec Sec. 7.4
+# pide eliminar (ver tests/unit/test_config_viva.py).
 # python_subprocess | disabled — desactivado por defecto, opt-in real (ver Readme/riesgos)
 AGENT_CODE_TOOL_MODE   = os.getenv("AGENT_CODE_TOOL_MODE", "disabled")
 # La confirmacion manual antes de ejecutar codigo es siempre obligatoria y
