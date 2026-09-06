@@ -14,6 +14,7 @@ from pathlib import Path
 
 from src.tools.note_tools import (
     build_propose_note_tool,
+    confirmar_nota,
     guardar_nota_en_disco,
     sanitizar_nombre_fichero,
 )
@@ -156,3 +157,39 @@ def test_guardar_nota_nunca_lanza_con_titulo_vacio(tmp_path):
 
     assert ruta.parent == directorio
     assert ruta.exists()
+
+
+# ── confirmar_nota: el paso que la UI ejecuta tras el "Guardar nota" ──────────
+# Vivia dentro de un st.button en main.py, donde su rama de error no se podia
+# provocar. Guardar mal una nota no debe tumbar la pagina y perder el turno.
+
+
+def test_confirmar_nota_guarda_indexa_y_nombra_el_fichero(tmp_path):
+    indexados = []
+
+    mensaje = confirmar_nota("Vulkan", "Detecta la 760M.", tmp_path, lambda: indexados.append(1))
+
+    assert indexados == [1]
+    assert "Vulkan" in mensaje and "guardada e indexada" in mensaje
+    assert (tmp_path / "Vulkan.md").read_text(encoding="utf-8") == "Detecta la 760M."
+
+
+def test_confirmar_nota_informa_del_fallo_al_indexar_sin_propagarlo(tmp_path):
+    """La nota ya esta en disco; el fallo posterior se cuenta, no explota."""
+
+    def indexar_roto():
+        raise RuntimeError("chroma no responde")
+
+    mensaje = confirmar_nota("Titulo", "cuerpo", tmp_path, indexar_roto)
+
+    assert "No se pudo guardar la nota" in mensaje
+    assert "chroma no responde" in mensaje
+
+
+def test_confirmar_nota_informa_del_fallo_al_escribir(tmp_path):
+    fichero = tmp_path / "bloqueado"
+    fichero.write_text("no soy un directorio")
+
+    mensaje = confirmar_nota("nota", "x", fichero, lambda: None)
+
+    assert "No se pudo guardar la nota" in mensaje

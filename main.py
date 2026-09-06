@@ -5,12 +5,21 @@ from dotenv import set_key
 from src.models.model import ModelManager
 from src.services.llm_service import LLMService
 from src.services.agent_service import AgentService, history_to_messages
-from src.tools.system_tools import run_python_sandboxed, estadisticas_ejecuciones
-from src.tools.note_tools import guardar_nota_en_disco
+from src.tools.system_tools import estadisticas_ejecuciones
 import src.services.ingest as ingest
 from src.ui.view import View, QueryChatForm
 import time
 from src.ui.chat import on_message, show_chat_history, etiqueta_score
+from src.ui.agente import (
+    HERRAMIENTAS_DISPONIBLES,
+    HERRAMIENTAS_POR_DEFECTO,
+    avisos_de_herramientas,
+    confirmar_propuesta_de_codigo,
+    confirmar_propuesta_de_nota,
+    pintar_avisos,
+    render_historial_agente,
+)
+from src.services.turno_agente import procesar_pasos
 from src.services.vectors import ChromaManager
 from src.services.retrieval import Recuperador, assemble_context, fusionar_resultados_por_corpus
 from src.services.history_db import HistoryManager
@@ -313,31 +322,17 @@ def main():
         st.sidebar.markdown("**🛠️ Herramientas del agente**")
         selected_tools = st.sidebar.multiselect(
             "Herramientas habilitadas",
-            options=["rag", "web_search", "web_fetch", "code_exec", "listar_documentos", "buscar_en_historial", "leer_fichero", "guardar_nota"],
-            default=["rag", "web_search", "web_fetch"],
+            options=HERRAMIENTAS_DISPONIBLES,
+            default=HERRAMIENTAS_POR_DEFECTO,
             label_visibility="collapsed",
             key="agent_tool_multiselect",
             disabled=is_agent_loaded,
         )
         if is_agent_loaded:
             st.sidebar.caption("Descarga el agente para cambiar las herramientas.")
-        if "code_exec" in selected_tools:
-            st.sidebar.warning(
-                "⚠️ code_exec ejecuta Python real con los permisos del sistema "
-                "operativo (sin sandbox de filesystem/red). Cada ejecución exige "
-                "tu confirmación manual antes de correr."
-            )
-        if "leer_fichero" in selected_tools and not cfg.AGENT_FILES_ROOT:
-            st.sidebar.warning(
-                "⚠️ leer_fichero está seleccionada pero no hay ninguna carpeta "
-                "configurada en AGENT_FILES_ROOT (pestaña Configuración). Sin "
-                "eso, la herramienta no se activará."
-            )
-        if "guardar_nota" in selected_tools:
-            st.sidebar.caption(
-                "📝 guardar_nota solo propone la nota — se guarda e indexa "
-                "tras tu confirmación manual."
-            )
+        pintar_avisos(
+            st.sidebar, avisos_de_herramientas(selected_tools, cfg.AGENT_FILES_ROOT)
+        )
 
         with st.sidebar.expander("⚙️ Configuración del agente", expanded=not is_agent_loaded):
             agent_actions = agent_view.show_model_selection(
@@ -412,19 +407,7 @@ def main():
 
         agent_history = history_db.get_history(agent_conv_id, limit=200)
 
-        for message in agent_history:
-            role = message["role"]
-            if role == "tool":
-                try:
-                    data = json.loads(message["content"])
-                except (TypeError, ValueError):
-                    data = {"tool": "?", "input": {}, "output": message["content"]}
-                with st.expander(f"🔧 {data.get('tool', 'tool')}", expanded=False):
-                    st.json(data.get("input", {}))
-                    st.text(str(data.get("output", ""))[: cfg.AGENT_MAX_OUTPUT_CHARS])
-            else:
-                with st.chat_message(role):
-                    st.markdown(message["content"])
+        render_historial_agente(agent_history, cfg.AGENT_MAX_OUTPUT_CHARS)
 
         agent_query = st.chat_input("Pídele algo al agente...", key="agent_query_input")
 
@@ -441,147 +424,47 @@ def main():
                     st.markdown(agent_query)
 
                 with st.chat_message("assistant"):
-                    final_answer = ""
-                    code_proposal = None
-                    note_proposal = None
-                    pending_tool_calls = {}
-                    start_time = time.time()
-                    timed_out = False
-                    with st.status("🤖 Agente trabajando...", expanded=True) as status:
-                        for step in st.session_state.agent_service.stream_steps(agent_query, history_messages):
-                            if time.time() - start_time > cfg.AGENT_RUN_TIMEOUT:
-                                timed_out = True
-                                status.write(f"⏱️ Timeout de ejecución ({cfg.AGENT_RUN_TIMEOUT}s) alcanzado, deteniendo.")
-                                break
+                    def _persistir_llamada(registro):
+                        """Guarda cada paso de herramienta en cuanto se cierra."""
+                        history_db.save_message(
+                            agent_conv_id,
+                            "tool",
+                            json.dumps({
+                                "tool": registro.nombre,
+                                "input": registro.entrada,
+                                "output": registro.salida,
+                            }),
+                        )
 
-                            last = step["messages"][-1]
-                            kind = type(last).__name__
-                            if kind == "AIMessage" and getattr(last, "tool_calls", None):
-                                for tc in last.tool_calls:
-                                    status.write(f"🔧 Llamando a `{tc['name']}`...")
-                                    pending_tool_calls[tc["id"]] = {"name": tc["name"], "input": tc["args"]}
-                                    if tc["name"] == "propose_python_code":
-                                        code_proposal = tc["args"].get("code", "")
-                                    if tc["name"] == "guardar_nota":
-                                        note_proposal = {
-                                            "titulo": tc["args"].get("titulo", ""),
-                                            "contenido": tc["args"].get("contenido", ""),
-                                        }
-                            elif kind == "ToolMessage":
-                                status.write(f"📄 Resultado de `{last.name}` recibido.")
-                                call_info = pending_tool_calls.pop(
-                                    getattr(last, "tool_call_id", None),
-                                    {"name": last.name, "input": {}},
-                                )
-                                history_db.save_message(
-                                    agent_conv_id,
-                                    "tool",
-                                    json.dumps({
-                                        "tool": call_info["name"],
-                                        "input": call_info["input"],
-                                        "output": str(last.content)[: cfg.AGENT_MAX_OUTPUT_CHARS],
-                                    }),
-                                )
-                            elif kind == "AIMessage":
-                                final_answer = last.content or ""
+                    with st.status("🤖 Agente trabajando...", expanded=True) as status:
+                        turno = procesar_pasos(
+                            st.session_state.agent_service.stream_steps(
+                                agent_query, history_messages
+                            ),
+                            timeout=cfg.AGENT_RUN_TIMEOUT,
+                            max_chars=cfg.AGENT_MAX_OUTPUT_CHARS,
+                            al_evento=status.write,
+                            al_registro=_persistir_llamada,
+                        )
                         status.update(
-                            label="Timeout" if timed_out else "Listo",
-                            state="error" if timed_out else "complete",
+                            label="Timeout" if turno.agotado else "Listo",
+                            state="error" if turno.agotado else "complete",
                             expanded=False,
                         )
-                    if timed_out and not final_answer:
-                        final_answer = (
-                            f"⏱️ Se alcanzó el timeout de ejecución ({cfg.AGENT_RUN_TIMEOUT}s) "
-                            "antes de obtener una respuesta final."
-                        )
-                    st.markdown(final_answer)
+                    st.markdown(turno.respuesta)
 
-                history_db.save_message(agent_conv_id, "assistant", final_answer)
-                if code_proposal:
-                    st.session_state.pending_code_proposal = code_proposal
+                history_db.save_message(agent_conv_id, "assistant", turno.respuesta)
+                if turno.propuesta_codigo:
+                    st.session_state.pending_code_proposal = turno.propuesta_codigo
                     st.rerun()
-                if note_proposal:
-                    st.session_state.pending_note_proposal = note_proposal
+                if turno.propuesta_nota:
+                    st.session_state.pending_note_proposal = turno.propuesta_nota
                     st.rerun()
 
-        if st.session_state.get("pending_code_proposal"):
-            st.markdown("#### 🐍 Código propuesto por el agente")
-            st.code(st.session_state.pending_code_proposal, language="python")
-            st.caption(
-                "Se ejecutará en un subproceso con permisos del sistema operativo del "
-                "usuario, sin acceso a tus API keys ni otras variables de entorno, "
-                f"con un timeout de {cfg.AGENT_TOOL_TIMEOUT}s. No hay sandbox de "
-                "filesystem/red — no confirmes código que no entiendas."
-            )
-            col1, col2 = st.columns(2)
-            with col1:
-                if st.button("▶️ Ejecutar", width="stretch", type="primary"):
-                    with st.spinner("Ejecutando..."):
-                        result, directorio_ejecucion = run_python_sandboxed(
-                            st.session_state.pending_code_proposal
-                        )
-                    history_db.save_message(
-                        agent_conv_id,
-                        "assistant",
-                        f"**Resultado de la ejecución confirmada** (directorio: `{directorio_ejecucion}`):\n"
-                        f"```\n{result}\n```",
-                    )
-                    st.session_state.pending_code_proposal = None
-                    st.rerun()
-            with col2:
-                if st.button("✖️ Cancelar", width="stretch"):
-                    history_db.save_message(
-                        agent_conv_id, "assistant", "Ejecución cancelada por el usuario."
-                    )
-                    st.session_state.pending_code_proposal = None
-                    st.rerun()
-
-        if st.session_state.get("pending_note_proposal"):
-            propuesta = st.session_state.pending_note_proposal
-            st.markdown("#### 📝 Nota propuesta por el agente")
-            st.text_input(
-                "Título",
-                value=propuesta.get("titulo", ""),
-                disabled=True,
-                key="pending_note_title_display",
-            )
-            st.text_area(
-                "Contenido",
-                value=propuesta.get("contenido", ""),
-                disabled=True,
-                height=200,
-                key="pending_note_content_display",
-            )
-            st.caption(
-                "Se guardará como un fichero .md dentro de documents/ (corpus "
-                "«notas») y se indexará automáticamente. El nombre de fichero "
-                "se deriva del título; si ya existe uno igual, se añade un "
-                "sufijo — nunca se sobrescribe."
-            )
-            col1, col2 = st.columns(2)
-            with col1:
-                if st.button("💾 Guardar nota", type="primary", key="btn_confirmar_nota"):
-                    with st.spinner("Guardando e indexando..."):
-                        try:
-                            ruta_guardada = guardar_nota_en_disco(
-                                propuesta.get("titulo", ""),
-                                propuesta.get("contenido", ""),
-                                ingest.docs_directory,
-                            )
-                            ingest.add_documents()
-                            mensaje = f"**Nota guardada e indexada:** `{ruta_guardada.name}`"
-                        except Exception as e:  # noqa: BLE001 -- no debe romper la UI, ver run_python_sandboxed
-                            mensaje = f"**No se pudo guardar la nota:** {e}"
-                    history_db.save_message(agent_conv_id, "assistant", mensaje)
-                    st.session_state.pending_note_proposal = None
-                    st.rerun()
-            with col2:
-                if st.button("✖️ Cancelar", key="btn_cancelar_nota"):
-                    history_db.save_message(
-                        agent_conv_id, "assistant", "Guardado de nota cancelado por el usuario."
-                    )
-                    st.session_state.pending_note_proposal = None
-                    st.rerun()
+        confirmar_propuesta_de_codigo(history_db, agent_conv_id, cfg.AGENT_TOOL_TIMEOUT)
+        confirmar_propuesta_de_nota(
+            history_db, agent_conv_id, ingest.docs_directory, ingest.add_documents
+        )
 
         if st.sidebar.button("🗑️ Limpiar chat del agente", width="stretch"):
             history_db.clear_history(agent_conv_id)

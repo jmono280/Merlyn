@@ -99,6 +99,22 @@ def guardar_nota_en_disco(titulo: str, contenido: str, directorio) -> Path:
     return ruta
 
 
+def confirmar_nota(titulo: str, contenido: str, directorio, indexar) -> str:
+    """Guarda la nota ya aprobada por el usuario e indexa, y devuelve el
+    mensaje que se escribira en la conversacion.
+
+    Atrapa cualquier fallo a proposito: guardar una nota no puede tumbar la
+    pagina entera y perder el turno del agente con ella. El error se cuenta en
+    el historial, que es donde el usuario lo va a buscar.
+    """
+    try:
+        ruta = guardar_nota_en_disco(titulo, contenido, directorio)
+        indexar()
+        return f"**Nota guardada e indexada:** `{ruta.name}`"
+    except Exception as e:  # noqa: BLE001 -- ver docstring
+        return f"**No se pudo guardar la nota:** {e}"
+
+
 def build_propose_note_tool():
     """Tool que el agente puede invocar para PROPONER una nota dentro
     del loop de LangGraph. No escribe nada -- solo deja constancia de la
