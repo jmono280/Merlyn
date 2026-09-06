@@ -155,6 +155,24 @@ empezaran por `{`. De los tres modelos medidos, cazaba uno. La sonda, que solo p
 
 ### Si el uso real lo pide
 
+- **GPU: Vulkan sí detecta la Radeon 760M.** Medido el 2026-09-06. Ollama descarta la
+  GPU por ROCm (`dropping ROCm device — no rocblas support for gfx target`,
+  `gfx1103` no está en su lista), pero con `OLLAMA_IGPU_ENABLE=1` la reconoce por
+  Vulkan: `library=Vulkan name=Vulkan0 description="AMD Radeon"`. **No se llegó a
+  medir la velocidad** — hace falta `sudo` para levantar un segundo Ollama contra
+  `/usr/share/ollama/.ollama/models`. Línea base en CPU con `llama3.1:8b`: 8.9 s
+  carga+inferencia, 3.4 s inferencia sola.
+
+  Para probarlo:
+  ```bash
+  sudo mkdir -p /etc/systemd/system/ollama.service.d
+  echo -e '[Service]\nEnvironment="OLLAMA_IGPU_ENABLE=1"' | sudo tee /etc/systemd/system/ollama.service.d/gpu.conf
+  sudo systemctl daemon-reload && sudo systemctl restart ollama
+  ```
+  Se deshace borrando ese fichero. Decisión de 2026-09-06: **se deja en CPU**, se
+  comprará una GPU dedicada. Con una dedicada esto deja de importar; el interés de
+  la nota es que la vía Vulkan existe si alguna vez hace falta exprimir la integrada.
+
 - Búsqueda híbrida, bajo la condición de reversión descrita arriba.
 - Reranking con cross-encoder. Rinde cuando ya hay buena recuperación base; hoy no habría
   cómo demostrar que aporta.
