@@ -232,6 +232,11 @@ turno. La corrección, el perfil y la adaptación son idénticos en todos.
 
 Eso convierte "cuatro modos" en unas 60 líneas, no en cuatro subsistemas.
 
+**Matiz añadido el 2026-09-09**, al repasar la Fase 3: para `texto_pegado` esto
+es falso. Los otros tres abren una conversación; ese solo corrige, y necesita
+poder apagar la llamada de conversación (`procesar_turno(..., con_tutor=False)`).
+Es una semilla en la forma, no en el flujo.
+
 El modo `documento` es la ventaja que ninguna app de idiomas puede darte:
 practicas con **tus** notas y **tu** código, ya indexados en `documents/`.
 Reutiliza `Recuperador` tal cual.

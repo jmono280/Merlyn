@@ -231,23 +231,93 @@ usándolo debe poder cambiar las fases 3 y 4.
 
 # FASE 3 — Los otros tres modos
 
-### Tarea 3.1: Modo documento
+**Reescrita el 2026-09-09**, tras repasarla al terminar la Fase 2. La version
+anterior tenia tres tareas de dos lineas y daba por bueno que los cuatro modos
+eran "cuatro formas de arrancar el mismo turno". Al mirarla de cerca, eso es
+falso para uno de ellos, otro estaba sin especificar y un tercero tiene un
+prerrequisito que nadie habia comprobado.
 
-- [ ] Tests: la semilla cita la fuente del corpus; sin resultados, lo dice en
-      vez de inventar material.
-- [ ] Implementar con el `Recuperador` existente. Commit **previa aprobación**.
+**El orden cambia.** Antes: documento, texto pegado, ejercicio. Ahora el texto
+pegado va primero, porque es el unico que da valor sin depender de nada mas: se
+puede usar hoy con un correo de verdad. El modo documento pasa al final porque
+depende de que haya corpus que leer.
 
-### Tarea 3.2: Modo texto pegado
+### Tarea 3.1: Modo texto pegado
 
-- [ ] Tests: corrige sin abrir conversación; texto vacío se rechaza; un texto
-      muy largo se trocea o se rechaza con un mensaje claro.
-- [ ] Implementar. Commit **previa aprobación**.
+No es una semilla como las otras: **no conversa**. Los otros tres abren una
+charla; este solo corrige. `procesar_turno` llama siempre a la conversacion, asi
+que hay que poder apagarla -- y de paso cuesta la mitad, que en textos largos
+importa.
 
-### Tarea 3.3: Modo ejercicio
+Decision que el plan anterior no tomaba: **no ensucia la conversacion**. Pegar
+un correo para revisarlo no es parte de la charla con el tutor. Va en su propio
+panel; los errores si cuentan en el perfil, con `origen="teclado"`.
 
-- [ ] Tests: el ejercicio apunta a `perfil.peores`; con perfil vacío cae en un
-      ejercicio genérico de nivel A2 en vez de fallar.
-- [ ] Implementar. Commit **previa aprobación**.
+- [ ] **Step 1**: Tests —
+      - `procesar_turno(..., con_tutor=False)` devuelve la correccion, deja
+        `respuesta` vacia y **no llama** a la conversacion (comprobado con un
+        doble que registraria la llamada).
+      - Los errores se registran igual que en un turno normal.
+      - Texto vacio o en blanco se rechaza antes de gastar una llamada.
+      - Un texto por encima del limite se rechaza con un mensaje que dice
+        cuanto sobra, en vez de truncarlo en silencio y corregir a medias.
+- [ ] **Step 2**: Ejecutar y verificar que falla.
+- [ ] **Step 3**: `con_tutor` en `procesar_turno` y `INGLES_MAX_CARACTERES` en
+      `config.py`, que es cuando se lee.
+- [ ] **Step 4**: Panel en la pestaña: `text_area`, boton, y la correccion
+      debajo con el mismo formato que en la conversacion.
+- [ ] **Step 5**: Verificar con `AppTest`. Suite completa. Mensaje de commit al
+      usuario y **esperar aprobacion**.
+
+### Tarea 3.2: Modo ejercicio
+
+El plan anterior decia "un ejercicio" sin decir de que tipo. **No es una
+interfaz nueva: es una apertura dirigida.** La conversacion suelta tres o cuatro
+frases para transformar, el alumno responde, el corrector comprueba. Asi sigue
+siendo una `Semilla` y no un subsistema.
+
+Lo que el plan no podia prever: ahora existe `GLOSAS` (taxonomia.py). El
+ejercicio puede decirle al modelo *que* taladrar en sus propias palabras --
+"tras preposicion va -ing: interested in learn -> in learning" -- en vez de
+pasarle un identificador pelado que tendria que interpretar.
+
+- [ ] **Step 1**: Tests —
+      - La semilla nombra las reglas de `perfil.peores` **y sus glosas**.
+      - Con perfil vacio (primer dia) sale un ejercicio generico de nivel A2 en
+        vez de una instruccion rota o vacia.
+      - Una regla que este en `peores` pero no en el catalogo (`otro`) no
+        rompe: se salta, no se inventa una glosa.
+- [ ] **Step 2**: Ejecutar y verificar que falla.
+- [ ] **Step 3**: `semilla_ejercicio()` en `semillas.py`.
+- [ ] **Step 4**: Añadirlo a `MODOS` en la pestaña.
+- [ ] **Step 5**: Suite completa. Mensaje de commit al usuario y **esperar
+      aprobacion**.
+
+### Tarea 3.3: Modo documento
+
+**Prerrequisito medido el 2026-09-09**: el corpus tiene 28 fragmentos en
+`notas` (dos PDF) y **cero en `codigo`**. La mitad de la propuesta -- "practica
+con tu codigo" -- hoy no existe. Indexar algo de codigo no es un extra, es
+condicion para que el modo signifique algo.
+
+**Aviso de privacidad propio.** Uno de los dos documentos indexados es el CV del
+usuario. Explicarlo en ingles es de hecho el mejor caso de uso que tiene esto
+(practicar entrevistas), pero implica que datos personales viajan a OpenRouter.
+El aviso general de la pestaña no basta: al elegir este modo hay que decir que
+sale el fragmento recuperado, no solo lo que el alumno escriba.
+
+- [ ] **Step 0**: Comprobar con el usuario si quiere indexar codigo antes de
+      seguir. Si no, el modo se construye igual pero solo sobre `notas`.
+- [ ] **Step 1**: Tests —
+      - La semilla cita la fuente (`Hit.source` y su localizador).
+      - Sin resultados por encima del umbral, lo dice claramente en vez de
+        inventar material o devolver una semilla vacia.
+      - El fragmento se recorta si es enorme, para no dispararse el prompt.
+- [ ] **Step 2**: Ejecutar y verificar que falla.
+- [ ] **Step 3**: `semilla_documento()` reutilizando `Recuperador` tal cual.
+- [ ] **Step 4**: Selector de corpus en la pestaña + el aviso especifico.
+- [ ] **Step 5**: Verificar con `AppTest`. Suite completa. Mensaje de commit al
+      usuario y **esperar aprobacion**.
 
 ---
 
