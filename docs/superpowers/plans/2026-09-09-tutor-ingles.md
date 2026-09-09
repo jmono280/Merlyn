@@ -158,7 +158,7 @@ editar (Sec. 9.2 y 9.4 del spec). Eso cambia qué hay que probar.
         Editar un prompt nunca puede tumbar la sesión.
       - Plantilla vacía o solo espacios → cae en la de por defecto.
 - [ ] **Step 2**: Ejecutar y verificar que falla.
-- [ ] **Step 3**: Implementar `prompt_del_tutor(perfil, semilla, plantilla=None)`
+- [ ] **Step 3**: Implementar `prompt_de_conversacion(perfil, semilla, plantilla=None)`
       con un formateador tolerante (**no `str.format` a secas**) y
       `huecos_ausentes()`.
 - [ ] **Step 4**: Ejecutar y verificar que pasan.
@@ -173,7 +173,7 @@ editar (Sec. 9.2 y 9.4 del spec). Eso cambia qué hay que probar.
       `INGLES_MAX_TURNOS_CTX` (el fallo de crecimiento sin límite de Discute).
 - [ ] **Step 2**: Ejecutar y verificar que falla.
 - [ ] **Step 3**: Implementar `procesar_turno()`, con la costura por callbacks
-      igual que `turno_agente.py`. `INGLES_MODELO_TUTOR` y
+      igual que `turno_agente.py`. `INGLES_MODELO_CONVERSACION` y
       `INGLES_MAX_TURNOS_CTX` entran en `config.py` en este step.
 - [ ] **Step 4**: Ejecutar y verificar que pasan.
 - [ ] **Step 5**: Mensaje de commit al usuario y **esperar aprobación**.
@@ -210,14 +210,14 @@ spec).
 
 - [ ] **Step 1**: Tests —
       - Guardar una plantilla sin `{debiles}` produce el aviso, y **no bloquea**.
-      - «Restaurar por defecto» deja `INGLES_PROMPT_TUTOR` vacío en `.env`, de
+      - «Restaurar por defecto» deja `INGLES_PROMPT_CONVERSACION` vacío en `.env`, de
         modo que una mejora futura de la plantilla por defecto llegue sola.
       - El prompt del corrector **no** se escribe en `.env` ni se lee de ahí.
 - [ ] **Step 2**: Ejecutar y verificar que falla.
 - [ ] **Step 3**: Expander `🎓 Tutor de inglés` en la pestaña Configuración:
       los dos modelos, el umbral, la plantilla del tutor en `text_area` con
       botón de restaurar, y el prompt del corrector en un `st.code` de solo
-      lectura. `INGLES_PROMPT_TUTOR` entra en `config.py` en este step.
+      lectura. `INGLES_PROMPT_CONVERSACION` entra en `config.py` en este step.
 - [ ] **Step 4**: Verificar con `AppTest` que el expander renderiza, que el
       aviso aparece al meter una plantilla sin `{debiles}`, y que el prompt del
       corrector se pinta sin caja de edición.

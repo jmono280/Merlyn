@@ -22,7 +22,7 @@ from src.ui.agente import (
 from src.services.turno_agente import procesar_pasos
 from src.ui.ingles import aviso_de_plantilla, render_pestana_ingles
 from src.services.ingles.correccion import PROMPT_CORRECTOR
-from src.services.ingles.tutor import PLANTILLA_POR_DEFECTO
+from src.services.ingles.conversacion import PLANTILLA_POR_DEFECTO
 from src.services.ingles.progreso import ProgresoDB
 from src.services.vectors import ChromaManager
 from src.services.retrieval import Recuperador, assemble_context, fusionar_resultados_por_corpus
@@ -553,8 +553,8 @@ def main():
                 "equivocado guardado durante meses es peor que no tenerla."
             )
             ingles_tutor = st.text_input(
-                "Modelo del tutor (INGLES_MODELO_TUTOR)",
-                value=cfg.INGLES_MODELO_TUTOR or "",
+                "Modelo que conversa (INGLES_MODELO_CONVERSACION)",
+                value=cfg.INGLES_MODELO_CONVERSACION or "",
                 placeholder="openai/gpt-4o-mini",
             )
             ingles_umbral = st.number_input(
@@ -567,13 +567,13 @@ def main():
                 "«posible mejora» pero no entra en las estadísticas."
             )
 
-            st.markdown("**Plantilla del tutor**")
+            st.markdown("**Plantilla de conversación**")
             if st.button("↩️ Restaurar plantilla por defecto"):
-                _save_cfg("INGLES_PROMPT_TUTOR", "")
+                _save_cfg("INGLES_PROMPT_CONVERSACION", "")
                 st.rerun()
             ingles_plantilla = st.text_area(
-                "Plantilla (INGLES_PROMPT_TUTOR)",
-                value=cfg.INGLES_PROMPT_TUTOR or "",
+                "Plantilla (INGLES_PROMPT_CONVERSACION)",
+                value=cfg.INGLES_PROMPT_CONVERSACION or "",
                 height=220,
                 placeholder=PLANTILLA_POR_DEFECTO,
                 label_visibility="collapsed",
@@ -614,9 +614,9 @@ def main():
             _save_cfg("AGENT_CODE_TOOL_MODE", agent_code_mode)
             _save_cfg("AGENT_FILES_ROOT", agent_files_root)
             _save_cfg("INGLES_MODELO_CORRECTOR", ingles_corrector)
-            _save_cfg("INGLES_MODELO_TUTOR", ingles_tutor)
+            _save_cfg("INGLES_MODELO_CONVERSACION", ingles_tutor)
             _save_cfg("INGLES_CONFIANZA_MINIMA", float(ingles_umbral))
-            _save_cfg("INGLES_PROMPT_TUTOR", ingles_plantilla)
+            _save_cfg("INGLES_PROMPT_CONVERSACION", ingles_plantilla)
             st.success("✅ Configuración guardada correctamente.")
 
 

@@ -25,7 +25,7 @@ NIVEL_DE_PARTIDA = "A2"
 # reflejando como estas ahora y no como estabas en marzo.
 SESIONES_PARA_EL_NIVEL = 5
 
-# Cuantas reglas devuelve el perfil. prompt_del_tutor usa las tres primeras.
+# Cuantas reglas devuelve el perfil. prompt_de_conversacion usa las tres primeras.
 PEORES_EN_EL_PERFIL = 5
 
 
@@ -211,7 +211,7 @@ class ProgresoDB:
     def peores(self, limite: int = PEORES_EN_EL_PERFIL):
         """Las reglas mas falladas, de mas a menos.
 
-        prompt_del_tutor toma las tres primeras sin volver a ordenar, asi que
+        prompt_de_conversacion toma las tres primeras sin volver a ordenar, asi que
         el orden es parte del contrato: si se perdiera, el tutor dirigiria la
         practica al fallo equivocado y nadie se enteraria.
         """

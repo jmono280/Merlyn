@@ -131,7 +131,7 @@ def _falta_configuracion() -> str:
     if not cfg.INGLES_MODELO_CORRECTOR:
         return ("Falta elegir el modelo corrector. Ponlo en **Configuración → "
                 "Tutor de inglés** (p. ej. `openai/gpt-4o-mini`).")
-    if not cfg.INGLES_MODELO_TUTOR:
+    if not cfg.INGLES_MODELO_CONVERSACION:
         return ("Falta elegir el modelo que conversa, en **Configuración → "
                 "Tutor de inglés**.")
     return ""
@@ -243,8 +243,8 @@ def render_pestana_ingles(history_db, progreso) -> None:
                     st.session_state.ingles_sesion_id,
                     st.session_state.ingles_niveles,
                 )
-    if resultado.respuesta_tutor:
-        history_db.save_message(conv_id, "assistant", resultado.respuesta_tutor)
+    if resultado.respuesta:
+        history_db.save_message(conv_id, "assistant", resultado.respuesta)
     if resultado.aviso:
         st.warning(resultado.aviso)
     st.rerun()
@@ -258,7 +258,7 @@ def aviso_de_plantilla(plantilla: str) -> str:
     tutor conversa exactamente igual de bien y deja de enseñar -- un fallo
     que de otro modo no daria ninguna señal.
     """
-    from src.services.ingles.tutor import huecos_ausentes
+    from src.services.ingles.conversacion import huecos_ausentes
 
     # Vacia significa "usa la de por defecto", que si adapta: avisar aqui
     # seria una falsa alarma justo cuando todo esta bien.

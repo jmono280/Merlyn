@@ -38,7 +38,7 @@ def turno(db, **kwargs):
     kwargs.setdefault("texto", "I go to the store yesterday.")
     kwargs.setdefault("semilla", SEMILLA)
     kwargs.setdefault("llamar_corrector", lambda _p: respuesta_corrector())
-    kwargs.setdefault("llamar_tutor", lambda _p: "Nice! What did you buy?")
+    kwargs.setdefault("llamar_conversacion", lambda _p: "Nice! What did you buy?")
     return procesar_turno(progreso=db, **kwargs)
 
 
@@ -48,7 +48,7 @@ def turno(db, **kwargs):
 def test_un_turno_devuelve_respuesta_y_correccion(db):
     resultado = turno(db)
 
-    assert resultado.respuesta_tutor == "Nice! What did you buy?"
+    assert resultado.respuesta == "Nice! What did you buy?"
     assert resultado.correccion.errores[0].regla == "verbo_pasado_irregular"
     assert resultado.aviso == ""
 
@@ -64,7 +64,7 @@ def test_el_tutor_ve_el_error_que_el_alumno_acaba_de_cometer(db):
     reaccionar al fallo del turno en curso y no al del turno anterior."""
     prompts = []
 
-    turno(db, llamar_tutor=lambda p: prompts.append(p) or "ok")
+    turno(db, llamar_conversacion=lambda p: prompts.append(p) or "ok")
 
     assert "verbo_pasado_irregular" in prompts[0]
 
@@ -94,7 +94,7 @@ def test_si_el_corrector_falla_la_conversacion_continua(db):
     """Un turno sin correccion es una molestia; perder la sesion, no."""
     resultado = turno(db, llamar_corrector=lambda _p: "no pienso darte JSON")
 
-    assert resultado.respuesta_tutor == "Nice! What did you buy?"
+    assert resultado.respuesta == "Nice! What did you buy?"
     assert resultado.correccion is None
     assert resultado.aviso
 
@@ -105,7 +105,7 @@ def test_si_el_corrector_revienta_la_conversacion_continua(db):
 
     resultado = turno(db, llamar_corrector=revienta)
 
-    assert resultado.respuesta_tutor
+    assert resultado.respuesta
     assert "sin red" in resultado.aviso
 
 
@@ -115,10 +115,10 @@ def test_si_el_tutor_revienta_la_correccion_no_se_pierde(db):
     def revienta(_p):
         raise ConnectionError("sin red")
 
-    resultado = turno(db, llamar_tutor=revienta)
+    resultado = turno(db, llamar_conversacion=revienta)
 
     assert resultado.correccion is not None
-    assert resultado.respuesta_tutor == ""
+    assert resultado.respuesta == ""
     assert "sin red" in resultado.aviso
     assert db.perfil().total_errores == 1     # se registro igual
 
@@ -127,7 +127,7 @@ def test_los_dos_avisos_se_acumulan(db):
     def revienta(_p):
         raise ConnectionError("caido")
 
-    resultado = turno(db, llamar_corrector=revienta, llamar_tutor=revienta)
+    resultado = turno(db, llamar_corrector=revienta, llamar_conversacion=revienta)
 
     assert resultado.aviso.count("caido") == 2
 
@@ -154,13 +154,13 @@ def test_un_historial_corto_no_se_toca():
     assert recortar_historial(historial, max_turnos=12) == historial
 
 
-def test_el_historial_recortado_llega_al_prompt_del_tutor(db):
+def test_el_historial_recortado_llega_al_prompt_de_conversacion(db):
     prompts = []
     historial = [{"role": "user" if i % 2 == 0 else "assistant", "content": f"m{i}"}
                  for i in range(40)]
 
     turno(db, historial=historial, max_turnos=2,
-          llamar_tutor=lambda p: prompts.append(p) or "ok")
+          llamar_conversacion=lambda p: prompts.append(p) or "ok")
 
     assert "m39" in prompts[0]
     assert "m0" not in prompts[0]

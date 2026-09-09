@@ -62,7 +62,7 @@ def _generar_por_defecto(prompt: str) -> str:
     from src.services.llm_service import build_chat_model
 
     # Temperatura alta: inventar decorados variados es justo lo que se le pide.
-    modelo = build_chat_model("openrouter", cfg.INGLES_MODELO_TUTOR, temperature=0.9)
+    modelo = build_chat_model("openrouter", cfg.INGLES_MODELO_CONVERSACION, temperature=0.9)
     return modelo.invoke(prompt).content
 
 

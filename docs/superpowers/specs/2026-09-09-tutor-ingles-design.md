@@ -69,7 +69,7 @@ src/services/ingles/
     modelos.py       Error, Correccion, Perfil, Semilla, ResultadoTurnoIngles
     progreso.py      ProgresoDB — SQLite en ~/.merlyn/ingles/progreso.db
     correccion.py    corregir(texto, contexto, cliente) -> Correccion | None
-    tutor.py         prompt_del_tutor(perfil, semilla) -> str
+    tutor.py         prompt_de_conversacion(perfil, semilla) -> str
     semillas.py      las cuatro funciones que abren un turno
     sesion.py        procesar_turno(...) -> ResultadoTurnoIngles
     sonda_json.py    ¿este modelo devuelve JSON parseable?
@@ -178,7 +178,7 @@ class Semilla:
 
 @dataclass
 class ResultadoTurnoIngles:
-    respuesta_tutor: str
+    respuesta: str
     correccion: Correccion | None    # None si el corrector fallo
     aviso: str = ""                  # por que fallo, si fallo
 ```
@@ -199,7 +199,7 @@ después de crearlo.
           └──► responder()  llamada 2 · temperatura 0.7 · conversa · NO corrige
                     ▲
                     │
-              prompt_del_tutor(perfil, semilla)
+              prompt_de_conversacion(perfil, semilla)
               "Nivel B1. Falla en past_simple_irregular (7), preposicion_tiempo (4).
                Lleva la conversación hacia ahí."
 ```
@@ -211,7 +211,7 @@ turno, asumible porque el turno de un alumno es lento de por sí. Discute toma
 la misma decisión de forma independiente (Sec. 13), lo que refuerza el
 argumento.
 
-**Dónde está la evolución.** En `prompt_del_tutor(perfil, ...)`. La misma app,
+**Dónde está la evolución.** En `prompt_de_conversacion(perfil, ...)`. La misma app,
 con el mismo modelo, se comporta distinto según lo que hayas fallado antes. No
 hay magia: es una cadena de texto construida desde la tabla `dominio`.
 
@@ -274,7 +274,7 @@ usuario puede editar desde Configuración (Sec. 9.4). Los huecos son lo que
 inyecta el perfil, y por tanto lo que hace que el tutor evolucione.
 
 ```python
-PLANTILLA_TUTOR_POR_DEFECTO = """Eres un tutor de inglés conversando con un alumno de nivel {nivel}.
+PLANTILLA_POR_DEFECTO = """Eres un tutor de inglés conversando con un alumno de nivel {nivel}.
 
 Habla SOLO en inglés, a un nivel ligeramente por encima del suyo.
 NO corrijas sus errores: otro sistema se encarga de eso.
@@ -288,7 +288,7 @@ HUECOS = {"nivel", "debiles", "instruccion", "material"}
 HUECOS_QUE_ADAPTAN = {"nivel", "debiles"}   # sin estos, el tutor deja de aprender
 ```
 
-`prompt_del_tutor(perfil, semilla, plantilla=None)` usa la plantilla guardada o
+`prompt_de_conversacion(perfil, semilla, plantilla=None)` usa la plantilla guardada o
 la de por defecto. **La sustitución tiene que ser tolerante**: ver Sec. 9.4.
 
 ### 9.3 Generador de escenarios (temperatura alta, modelo pequeño)
@@ -401,17 +401,17 @@ querer más adelante.
 ```python
 # --- Tutor de inglés ---
 INGLES_MODELO_CORRECTOR = os.getenv("INGLES_MODELO_CORRECTOR", "")
-INGLES_MODELO_TUTOR     = os.getenv("INGLES_MODELO_TUTOR", "")
+INGLES_MODELO_CONVERSACION     = os.getenv("INGLES_MODELO_CONVERSACION", "")
 INGLES_CONFIANZA_MINIMA = float(os.getenv("INGLES_CONFIANZA_MINIMA", 0.7))
 INGLES_DB               = Path.home() / ".merlyn" / "ingles" / "progreso.db"
 INGLES_MAX_TURNOS_CTX   = int(os.getenv("INGLES_MAX_TURNOS_CTX", 12))
-INGLES_PROMPT_TUTOR     = os.getenv("INGLES_PROMPT_TUTOR", "")   # "" = usa la de por defecto
+INGLES_PROMPT_CONVERSACION     = os.getenv("INGLES_PROMPT_CONVERSACION", "")   # "" = usa la de por defecto
 ```
 
 Solo el del tutor. El del corrector no es configuración: es una constante en
 `correccion.py` (Sec. 9.4).
 
-`INGLES_PROMPT_TUTOR` se guarda vacío por defecto y solo se rellena cuando el
+`INGLES_PROMPT_CONVERSACION` se guarda vacío por defecto y solo se rellena cuando el
 usuario lo edita. Así una mejora futura de la plantilla por defecto llega sola
 a quien no la haya tocado, en vez de quedar congelada en su `.env`.
 
@@ -503,7 +503,7 @@ romperían la función en silencio:
   campo ausente, `confianza` fuera de rango, `errores` que no es lista.
   Devuelve `None` con aviso; la sesión sigue.
 - El umbral de confianza filtra qué entra en `dominio`.
-- `prompt_del_tutor` nombra las tres reglas más falladas. **Si dejara de
+- `prompt_de_conversacion` nombra las tres reglas más falladas. **Si dejara de
   hacerlo, la app seguiría funcionando y dejaría de enseñar** — el peor tipo de
   fallo, y por eso tiene test propio.
 - `nivel_estimado` usa la mediana de las últimas N, no la última: un turno
@@ -512,7 +512,7 @@ romperían la función en silencio:
   contador correcto.
 - Cada semilla produce su instrucción; `documento` cita la fuente del corpus.
 - La racha de días cuenta bien con huecos y con dos sesiones el mismo día.
-- **Plantilla del tutor editada**: una sin `{debiles}` produce aviso al guardar;
+- **Plantilla de conversación editada**: una sin `{debiles}` produce aviso al guardar;
   una con un hueco inventado (`{nivel_}`) **no lanza** y deja el texto literal;
   una vacía cae en la de por defecto.
 - El prompt del corrector, que lleva llaves de JSON, **nunca pasa por

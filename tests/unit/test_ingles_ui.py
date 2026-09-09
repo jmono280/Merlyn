@@ -66,7 +66,7 @@ def test_una_plantilla_sin_debiles_avisa():
 
 
 def test_la_plantilla_por_defecto_no_avisa():
-    from src.services.ingles.tutor import PLANTILLA_POR_DEFECTO
+    from src.services.ingles.conversacion import PLANTILLA_POR_DEFECTO
     from src.ui.ingles import aviso_de_plantilla
 
     assert aviso_de_plantilla(PLANTILLA_POR_DEFECTO) == ""

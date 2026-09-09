@@ -136,7 +136,7 @@ INGLES_MODELO_CORRECTOR = os.getenv("INGLES_MODELO_CORRECTOR", "")
 # El modelo que conversa. Separado del corrector aunque hoy los dos salgan
 # de OpenRouter: deja abierto el hibrido -- charla local barata, correccion
 # remota buena -- sin coste alguno hoy.
-INGLES_MODELO_TUTOR = os.getenv("INGLES_MODELO_TUTOR", "")
+INGLES_MODELO_CONVERSACION = os.getenv("INGLES_MODELO_CONVERSACION", "")
 
 # Cuantos turnos del historial se le reinyectan al tutor. Sin limite, el
 # prompt crece hasta reventar la ventana de contexto.
@@ -145,4 +145,4 @@ INGLES_MAX_TURNOS_CTX = int(os.getenv("INGLES_MAX_TURNOS_CTX", 12))
 # La plantilla del tutor, editable desde Configuracion. Vacia por defecto:
 # asi, mientras no se toque, una mejora futura de la plantilla por defecto
 # llega sola en vez de quedarse congelada en el .env.
-INGLES_PROMPT_TUTOR = os.getenv("INGLES_PROMPT_TUTOR", "")
+INGLES_PROMPT_CONVERSACION = os.getenv("INGLES_PROMPT_CONVERSACION", "")

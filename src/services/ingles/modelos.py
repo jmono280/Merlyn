@@ -63,7 +63,7 @@ class Correccion:
 class Perfil:
     """Lo que el sistema sabe del alumno. Se deriva de progreso.db.
 
-    `peores` viene ordenado de mas fallos a menos, porque prompt_del_tutor
+    `peores` viene ordenado de mas fallos a menos, porque prompt_de_conversacion
     toma los tres primeros sin volver a ordenar.
     """
     nivel: str
@@ -92,6 +92,6 @@ class ResultadoTurnoIngles:
     `correccion` admite None porque un fallo del corrector no puede tumbar
     la conversacion: se sigue hablando y se avisa.
     """
-    respuesta_tutor: str = ""
+    respuesta: str = ""
     correccion: Correccion | None = None
     aviso: str = ""

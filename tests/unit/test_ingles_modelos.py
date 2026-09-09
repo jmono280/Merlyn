@@ -83,7 +83,7 @@ def test_una_semilla_no_necesita_material_ni_fuente():
 
 
 def test_un_perfil_del_primer_dia_es_representable():
-    """Sin errores todavia. prompt_del_tutor tiene que poder construirse con
+    """Sin errores todavia. prompt_de_conversacion tiene que poder construirse con
     esto, asi que no puede exigir peores no vacio."""
     perfil = Perfil(nivel="A2", peores=(), total_errores=0, dias_racha=0)
 
@@ -98,7 +98,7 @@ def test_un_turno_sin_correccion_es_representable():
     """Si el corrector falla, la conversacion tiene que poder continuar con un
     aviso en vez de caerse: por eso correccion admite None."""
     resultado = ResultadoTurnoIngles(
-        respuesta_tutor="Tell me more about that.",
+        respuesta="Tell me more about that.",
         correccion=None,
         aviso="El corrector no devolvio JSON valido.",
     )

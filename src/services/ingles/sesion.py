@@ -18,7 +18,7 @@ from typing import Callable
 import src.config as cfg
 from src.services.ingles.correccion import corregir
 from src.services.ingles.modelos import Correccion, ResultadoTurnoIngles, Semilla
-from src.services.ingles.tutor import prompt_del_tutor
+from src.services.ingles.conversacion import prompt_de_conversacion
 
 MENSAJES_POR_TURNO = 2   # el del alumno y el del tutor
 
@@ -50,10 +50,10 @@ def _historial_como_texto(historial) -> str:
     return "\n".join(lineas)
 
 
-def _llamar_tutor_por_defecto(prompt: str) -> str:
+def _llamar_conversacion_por_defecto(prompt: str) -> str:
     from src.services.llm_service import build_chat_model
 
-    modelo = build_chat_model("openrouter", cfg.INGLES_MODELO_TUTOR, temperature=0.7)
+    modelo = build_chat_model("openrouter", cfg.INGLES_MODELO_CONVERSACION, temperature=0.7)
     return modelo.invoke(prompt).content
 
 
@@ -67,7 +67,7 @@ def procesar_turno(
     plantilla: str | None = None,
     max_turnos: int | None = None,
     llamar_corrector: Callable[[str], str] | None = None,
-    llamar_tutor: Callable[[str], str] | None = None,
+    llamar_conversacion: Callable[[str], str] | None = None,
 ) -> ResultadoTurnoIngles:
     """Procesa lo que el alumno acaba de escribir y devuelve el turno entero."""
     resultado = ResultadoTurnoIngles()
@@ -88,15 +88,15 @@ def procesar_turno(
         )
 
     # 2. Conversar, ya con el perfil actualizado.
-    prompt = prompt_del_tutor(progreso.perfil(), semilla, plantilla=plantilla)
+    prompt = prompt_de_conversacion(progreso.perfil(), semilla, plantilla=plantilla)
     recortado = recortar_historial(list(historial), max_turnos)
     if recortado:
         prompt = f"{prompt}\n\nConversation so far:\n{_historial_como_texto(recortado)}"
     prompt = f"{prompt}\n\nStudent: {texto}\nTeacher:"
 
-    llamar = llamar_tutor or _llamar_tutor_por_defecto
+    llamar = llamar_conversacion or _llamar_conversacion_por_defecto
     try:
-        resultado.respuesta_tutor = llamar(prompt) or ""
+        resultado.respuesta = llamar(prompt) or ""
     except Exception as e:  # noqa: BLE001 -- la correccion ya cobrada no se tira
         avisos.append(f"El tutor no pudo responder: {e}")
 

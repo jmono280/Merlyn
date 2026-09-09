@@ -75,7 +75,7 @@ def _rellenar(plantilla: str, valores: dict) -> str | None:
         return None
 
 
-def prompt_del_tutor(
+def prompt_de_conversacion(
     perfil: Perfil, semilla: Semilla, plantilla: str | None = None
 ) -> str:
     """Construye el prompt del tutor para este alumno y este turno.
@@ -90,7 +90,7 @@ def prompt_del_tutor(
         "instruccion": semilla.instruccion,
         "material": semilla.material,
     }
-    elegida = (plantilla or "").strip() or (getattr(cfg, "INGLES_PROMPT_TUTOR", "") or "").strip()
+    elegida = (plantilla or "").strip() or (getattr(cfg, "INGLES_PROMPT_CONVERSACION", "") or "").strip()
 
     if elegida:
         relleno = _rellenar(elegida, valores)

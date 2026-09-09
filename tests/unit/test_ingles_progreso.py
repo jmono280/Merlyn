@@ -78,7 +78,7 @@ def test_el_mismo_fallo_repetido_es_una_fila_con_su_contador(db):
 
 
 def test_las_peores_reglas_vienen_de_mas_fallos_a_menos(db):
-    """prompt_del_tutor toma peores[:3] sin volver a ordenar: si el orden se
+    """prompt_de_conversacion toma peores[:3] sin volver a ordenar: si el orden se
     perdiera, el tutor dirigiria la practica al fallo equivocado."""
     for _ in range(5):
         db.registrar(correccion(error("preposicion_tiempo", tipo="preposicion")))
