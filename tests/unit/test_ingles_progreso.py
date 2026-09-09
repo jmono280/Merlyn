@@ -69,11 +69,11 @@ def test_la_base_se_crea_aunque_no_exista_la_carpeta(tmp_path):
 def test_el_mismo_fallo_repetido_es_una_fila_con_su_contador(db):
     """Lo que hace posible el panel: agrupar por regla, no listar errores."""
     for _ in range(3):
-        db.registrar(correccion(error("past_simple_irregular")))
+        db.registrar(correccion(error("verbo_pasado_irregular")))
 
     perfil = db.perfil()
 
-    assert perfil.peores == (("past_simple_irregular", 3),)
+    assert perfil.peores == (("verbo_pasado_irregular", 3),)
     assert perfil.total_errores == 3
 
 
@@ -83,12 +83,12 @@ def test_las_peores_reglas_vienen_de_mas_fallos_a_menos(db):
     for _ in range(5):
         db.registrar(correccion(error("preposicion_tiempo", tipo="preposicion")))
     for _ in range(2):
-        db.registrar(correccion(error("past_simple_irregular")))
+        db.registrar(correccion(error("verbo_pasado_irregular")))
     db.registrar(correccion(error("orden_adjetivos", tipo="orden")))
 
     reglas = [regla for regla, _ in db.perfil().peores]
 
-    assert reglas == ["preposicion_tiempo", "past_simple_irregular", "orden_adjetivos"]
+    assert reglas == ["preposicion_tiempo", "verbo_pasado_irregular", "orden_adjetivos"]
 
 
 # ─── El umbral de confianza ───────────────────────────────────────────────────
@@ -98,12 +98,12 @@ def test_lo_dudoso_se_guarda_pero_no_cuenta_en_el_dominio(db):
     """Una correccion de baja confianza puede ser un matiz de estilo, no un
     error. Se guarda para poder ensenarla, pero no contamina las estadisticas:
     un dato falso acumulado durante meses es peor que no tener la funcion."""
-    db.registrar(correccion(error("registro_formal", confianza=0.4, tipo="registro")))
-    db.registrar(correccion(error("past_simple_irregular", confianza=0.9)))
+    db.registrar(correccion(error("registro_formalidad", confianza=0.4, tipo="registro")))
+    db.registrar(correccion(error("verbo_pasado_irregular", confianza=0.9)))
 
     perfil = db.perfil()
 
-    assert [regla for regla, _ in perfil.peores] == ["past_simple_irregular"]
+    assert [regla for regla, _ in perfil.peores] == ["verbo_pasado_irregular"]
     assert db.contar_errores_guardados() == 2   # los dos estan en la tabla
     assert perfil.total_errores == 1            # solo uno cuenta
 

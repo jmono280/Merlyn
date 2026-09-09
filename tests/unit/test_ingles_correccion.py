@@ -20,7 +20,7 @@ from src.services.ingles.correccion import (
 RESPUESTA_BUENA = {
     "texto_corregido": "I went to the store yesterday.",
     "errores": [{
-        "regla": "past_simple_irregular",
+        "regla": "verbo_pasado_irregular",
         "tipo": "gramatica",
         "original": "I go",
         "correccion": "I went",
@@ -52,7 +52,7 @@ def test_una_respuesta_limpia_se_convierte_en_correccion():
     assert correccion.texto_corregido == "I went to the store yesterday."
     assert correccion.nivel_estimado == "B1"
     assert len(correccion.errores) == 1
-    assert correccion.errores[0].regla == "past_simple_irregular"
+    assert correccion.errores[0].regla == "verbo_pasado_irregular"
     assert correccion.errores[0].confianza == 0.95
     assert correccion.fortalezas == ("Buen orden de palabras", "Vocabulario claro")
 
@@ -172,12 +172,12 @@ def _error(**cambios):
 
 def test_un_error_con_confianza_invalida_se_descarta_y_el_resto_sobrevive():
     correccion, aviso = corregir("x", _con_errores(
-        _error(regla="bueno", confianza=0.9),
-        _error(regla="malo", confianza="muy alta"),
-        _error(regla="fuera_de_rango", confianza=7),
+        _error(regla="preposicion_tiempo", confianza=0.9),
+        _error(regla="orden_palabras", confianza="muy alta"),
+        _error(regla="ortografia", confianza=7),
     ))
 
-    assert [e.regla for e in correccion.errores] == ["bueno"]
+    assert [e.regla for e in correccion.errores] == ["preposicion_tiempo"]
     assert aviso  # se avisa de lo descartado, no se calla
 
 
@@ -191,18 +191,56 @@ def test_confianza_booleana_no_cuela_como_numero():
 
 def test_un_error_sin_regla_se_descarta():
     """Sin regla no se puede contar ni agrupar: no sirve para nada."""
-    correccion, _ = corregir("x", _con_errores(_error(regla=""), _error(regla="vale")))
+    correccion, _ = corregir("x", _con_errores(
+        _error(regla=""), _error(regla="orden_palabras")
+    ))
 
-    assert [e.regla for e in correccion.errores] == ["vale"]
+    assert [e.regla for e in correccion.errores] == ["orden_palabras"]
 
 
-def test_un_tipo_desconocido_va_a_otro_en_vez_de_perderse():
-    """Descartar un error real porque el modelo escribio 'grammar' en vez de
-    'gramatica' seria tirar aprendizaje por un matiz de nomenclatura."""
-    correccion, _ = corregir("x", _con_errores(_error(tipo="grammar")))
+# ─── El catalogo cerrado de reglas ────────────────────────────────────────────
+# Medido el 2026-09-09 contra modelos reales: pedir el identificador en
+# abierto da cuatro nombres distintos para el mismo fallo. Ver taxonomia.py.
+
+
+def test_si_la_regla_es_del_catalogo_su_tipo_sale_del_catalogo():
+    """Y no de lo que diga el modelo: si conocemos la regla, conocemos su
+    familia, y es una fuente de inconsistencia menos."""
+    correccion, _ = corregir("x", _con_errores(
+        _error(regla="preposicion_tiempo", tipo="grammar")
+    ))
+
+    assert correccion.errores[0].tipo == "preposicion"   # no "grammar" ni "otro"
+    assert correccion.errores[0].regla_cruda == ""
+
+
+def test_una_regla_inventada_se_recoge_en_otro_sin_perder_el_nombre():
+    """Es la fragmentacion que rompia el panel: cuatro nombres para el mismo
+    fallo. Se agrupa en "otro", pero se guarda lo que propuso el modelo para
+    poder ampliar el catalogo con datos reales."""
+    correccion, _ = corregir("x", _con_errores(
+        _error(regla="gerundio_after_look_forward_to", tipo="gramatica")
+    ))
+
+    error = correccion.errores[0]
+    assert error.regla == "otro"
+    assert error.regla_cruda == "gerundio_after_look_forward_to"
+    assert error.tipo == "gramatica"      # la del modelo, que era valida
+
+
+def test_una_regla_inventada_con_tipo_invalido_cae_del_todo_en_otro():
+    correccion, _ = corregir("x", _con_errores(
+        _error(regla="lo_que_sea", tipo="grammar")
+    ))
 
     assert correccion.errores[0].tipo == "otro"
-    assert correccion.errores[0].regla == "past_simple_irregular"
+
+
+def test_el_prompt_lleva_el_catalogo_cerrado():
+    """Sin el, el modelo inventa un identificador por frase y `dominio` se
+    llena de casos unicos."""
+    assert "verbo_gerundio_tras_preposicion" in PROMPT_CORRECTOR
+    assert "nunca te inventes un identificador nuevo" in PROMPT_CORRECTOR
 
 
 def test_un_elemento_que_no_es_un_objeto_se_descarta():

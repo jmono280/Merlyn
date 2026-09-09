@@ -65,6 +65,7 @@ class ProgresoDB:
                     correccion   TEXT NOT NULL,
                     explicacion  TEXT NOT NULL,
                     confianza    REAL NOT NULL,
+                    regla_cruda  TEXT NOT NULL DEFAULT '',
                     origen       TEXT NOT NULL DEFAULT 'teclado',
                     contado      INTEGER NOT NULL DEFAULT 1,
                     sesion_id    INTEGER,
@@ -91,6 +92,15 @@ class ProgresoDB:
                     nivel_estimado TEXT
                 )
             ''')
+            # Migracion: la columna llego con el catalogo cerrado de reglas,
+            # despues de que ya existieran bases en ~/.merlyn/ingles/.
+            cursor.execute("PRAGMA table_info(errores)")
+            columnas = [fila[1] for fila in cursor.fetchall()]
+            if "regla_cruda" not in columnas:
+                cursor.execute(
+                    "ALTER TABLE errores ADD COLUMN regla_cruda TEXT NOT NULL DEFAULT ''"
+                )
+
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_errores_regla ON errores(regla)")
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_errores_tiempo ON errores(timestamp)")
 
@@ -150,11 +160,12 @@ class ProgresoDB:
                 cuenta = error.confianza >= umbral
                 cursor.execute(
                     "INSERT INTO errores (regla, tipo, original, correccion, "
-                    "explicacion, confianza, origen, contado, sesion_id, timestamp) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "explicacion, confianza, regla_cruda, origen, contado, "
+                    "sesion_id, timestamp) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (error.regla, error.tipo, error.original, error.correccion,
-                     error.explicacion, error.confianza, origen, int(cuenta),
-                     sesion_id, ahora),
+                     error.explicacion, error.confianza, error.regla_cruda,
+                     origen, int(cuenta), sesion_id, ahora),
                 )
                 if not cuenta:
                     continue
@@ -176,6 +187,21 @@ class ProgresoDB:
         return contados
 
     # ── Lectura ───────────────────────────────────────────────────────────────
+
+    def reglas_crudas_frecuentes(self, limite: int = 10):
+        """Que nombres propuso el modelo y no estaban en el catalogo.
+
+        Es la lista de candidatos a añadir a taxonomia.py, con datos reales:
+        si "otro" engorda, aqui se ve de que esta hecho.
+        """
+        with self._conectar() as conn:
+            filas = conn.execute(
+                "SELECT regla_cruda, COUNT(*) FROM errores "
+                "WHERE regla_cruda != '' GROUP BY regla_cruda "
+                "ORDER BY COUNT(*) DESC LIMIT ?",
+                (limite,),
+            ).fetchall()
+        return tuple((nombre, n) for nombre, n in filas)
 
     def contar_errores_guardados(self) -> int:
         """Todos los de la tabla, incluidos los que no cuentan por confianza."""

@@ -36,6 +36,10 @@ class Error:
     correccion: str
     explicacion: str
     confianza: float
+    # Lo que el modelo propuso cuando no encaja en el catalogo cerrado
+    # (taxonomia.py). Vacio si la regla ya era canonica. Sirve para ver que
+    # se esta acumulando en "otro" y ampliar el catalogo con datos reales.
+    regla_cruda: str = ""
 
 
 @dataclass(frozen=True)

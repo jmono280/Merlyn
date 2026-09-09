@@ -19,7 +19,7 @@ def respuesta_corrector(errores=None, nivel="B1"):
     return json.dumps({
         "texto_corregido": "I went to the store yesterday.",
         "errores": errores if errores is not None else [{
-            "regla": "past_simple_irregular", "tipo": "gramatica",
+            "regla": "verbo_pasado_irregular", "tipo": "gramatica",
             "original": "I go", "correccion": "I went",
             "explicacion": "Pasado irregular.", "confianza": 0.9,
         }],
@@ -49,14 +49,14 @@ def test_un_turno_devuelve_respuesta_y_correccion(db):
     resultado = turno(db)
 
     assert resultado.respuesta_tutor == "Nice! What did you buy?"
-    assert resultado.correccion.errores[0].regla == "past_simple_irregular"
+    assert resultado.correccion.errores[0].regla == "verbo_pasado_irregular"
     assert resultado.aviso == ""
 
 
 def test_los_errores_del_turno_quedan_registrados(db):
     turno(db)
 
-    assert db.perfil().peores == (("past_simple_irregular", 1),)
+    assert db.perfil().peores == (("verbo_pasado_irregular", 1),)
 
 
 def test_el_tutor_ve_el_error_que_el_alumno_acaba_de_cometer(db):
@@ -66,7 +66,7 @@ def test_el_tutor_ve_el_error_que_el_alumno_acaba_de_cometer(db):
 
     turno(db, llamar_tutor=lambda p: prompts.append(p) or "ok")
 
-    assert "past_simple_irregular" in prompts[0]
+    assert "verbo_pasado_irregular" in prompts[0]
 
 
 def test_el_turno_cuenta_en_la_sesion(db):

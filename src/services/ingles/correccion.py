@@ -14,6 +14,7 @@ import json
 
 import src.config as cfg
 from src.services.ingles.modelos import NIVELES, TIPOS, Correccion, Error
+from src.services.ingles.taxonomia import REGLAS, catalogo_para_prompt, tipo_de_regla
 
 # Este prompt lleva el ejemplo de JSON dentro, con sus llaves. NUNCA debe
 # pasar por .format() ni convertirse en una f-string: lanzaria KeyError. La
@@ -35,14 +36,17 @@ Reglas:
 - Corrige SOLO errores importantes: los que dificultan el significado.
 - Si la frase es correcta, "errores" va vacio. NO inventes errores para
   parecer util.
-- "regla" debe ser un identificador estable y reutilizable
-  (past_simple_irregular, preposicion_tiempo_in_on_at). El mismo fallo
-  siempre con el mismo nombre.
 - confianza < 0.7 para diferencias de estilo o registro, no de correccion.
 - Exactamente 2 fortalezas y 1 area de mejora.
 
+__CATALOGO__
+
 Frase del alumno:
 """
+
+# Se sustituye, no se interpola: el prompt lleva llaves de JSON y .format()
+# lanzaria KeyError. Ver test_el_prompt_del_corrector_nunca_pasa_por_format.
+PROMPT_CORRECTOR = PROMPT_CORRECTOR.replace("__CATALOGO__", catalogo_para_prompt())
 
 
 def extraer_objeto_json(texto: str) -> str | None:
@@ -104,13 +108,19 @@ def _a_error(bruto) -> Error | None:
         return None
     if not _confianza_valida(bruto.get("confianza")):
         return None
-    tipo = _cadena(bruto, "tipo").strip().lower()
+    # El catalogo es cerrado (taxonomia.py) porque medido contra modelos
+    # reales, pedir el identificador en abierto da cuatro nombres distintos
+    # para el mismo fallo, y entonces no hay nada que contar.
+    canonica = regla in REGLAS
+    tipo_modelo = _cadena(bruto, "tipo").strip().lower()
     return Error(
-        regla=regla,
-        # Un tipo desconocido va a "otro". Descartar un error real porque el
-        # modelo escribio "grammar" en vez de "gramatica" seria tirar
-        # aprendizaje por un matiz de nomenclatura.
-        tipo=tipo if tipo in TIPOS else "otro",
+        regla=regla if canonica else "otro",
+        # Si la regla es del catalogo, su familia se sabe: una fuente de
+        # inconsistencia menos que fiarla al modelo. Si no lo es, se acepta
+        # la del modelo mientras sea valida.
+        tipo=(tipo_de_regla(regla) if canonica
+              else (tipo_modelo if tipo_modelo in TIPOS else "otro")),
+        regla_cruda="" if canonica else regla,
         original=_cadena(bruto, "original"),
         correccion=_cadena(bruto, "correccion"),
         explicacion=_cadena(bruto, "explicacion"),

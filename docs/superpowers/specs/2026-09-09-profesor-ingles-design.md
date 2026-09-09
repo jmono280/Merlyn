@@ -298,6 +298,45 @@ de 60-80 palabras, máximo 4 frases, con `You are [hablante nativo]` / `I am
 [aprendiz]`, un reto lingüístico implícito y un elemento cultural. Sin ejemplos
 de diálogo — es por ahí por donde el modelo se va.
 
+### 9.5 El catálogo cerrado de reglas — corrección del diseño, 2026-09-09
+
+**Lo que decía este spec no funcionaba.** La Sec. 9.1 pedía al modelo un
+identificador «estable y reutilizable». Medido contra modelos reales al
+terminar la Fase 2, eso no basta: cuatro frases con el mismo fallo de fondo
+(gerundio tras preposición) produjeron
+
+```
+gpt-4o-mini  : gerundio_after_look_forward_to, used_to_gerund,
+               gerundio_after_preposition, gerundio_interesado   → 4 nombres
+gemini-flash : gerundio_despues_preposicion, used_to_gerundio,
+               gerundio_despues_preposicion, verbo_despues_preposicion → 3
+```
+
+Con eso, `dominio` se llena de casos únicos, `peores` no significa nada y el
+tutor no puede dirigir la práctica. Se cae el cimiento de la función.
+
+**Arreglo: cerrar el vocabulario**, el mismo criterio que ya se aplicó a
+`TIPOS`. `src/services/ingles/taxonomia.py` fija ~47 reglas orientadas a lo
+que falla quien piensa en español, más `otro` como válvula de escape. Con el
+catálogo en el prompt, los dos modelos devolvieron **un solo nombre** para
+los cuatro casos, y el mismo.
+
+**Segundo hallazgo, del mismo día.** Con el catálogo pero sin glosas, las
+correcciones eran correctas y las etiquetas no: `'The life is hard'` →
+`'Life is hard'` se etiquetó `articulo_definido_falta` cuando el artículo
+**sobra**, y la propia explicación del modelo decía lo contrario. El panel
+habría dirigido la práctica al revés justo en el error más típico del
+hispanohablante. Cada regla lleva ahora una glosa que marca la dirección
+(FALTA / SOBRA). Verificado: los cuatro casos se etiquetan bien.
+
+Coste: el catálogo con glosas son ~845 tokens por llamada, $0.000089 con
+gpt-4o-mini. El tope de tamaño tiene test propio para que crecerlo sea una
+decisión y no una deriva.
+
+`Error.regla_cruda` y la columna del mismo nombre guardan lo que propuso el
+modelo cuando no encaja, para poder ampliar el catálogo con datos reales:
+`ProgresoDB.reglas_crudas_frecuentes()` dice de qué está hecho «otro».
+
 ### 9.4 Qué se puede editar y qué no
 
 Los dos prompts parecen la misma clase de cosa y no lo son:

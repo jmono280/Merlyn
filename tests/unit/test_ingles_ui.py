@@ -38,7 +38,7 @@ def test_el_umbral_es_inclusivo_por_arriba():
 
 
 def test_una_correccion_sobrevive_a_ida_y_vuelta_por_json():
-    original = correccion(error("past_simple_irregular", 0.9), error("otro", 0.3))
+    original = correccion(error("verbo_pasado_irregular", 0.9), error("otro", 0.3))
 
     recuperada = correccion_desde_json(correccion_a_json(original))
 
