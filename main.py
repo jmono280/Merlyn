@@ -20,6 +20,10 @@ from src.ui.agente import (
     render_historial_agente,
 )
 from src.services.turno_agente import procesar_pasos
+from src.ui.ingles import aviso_de_plantilla, render_pestana_ingles
+from src.services.ingles.correccion import PROMPT_CORRECTOR
+from src.services.ingles.tutor import PLANTILLA_POR_DEFECTO
+from src.services.ingles.progreso import ProgresoDB
 from src.services.vectors import ChromaManager
 from src.services.retrieval import Recuperador, assemble_context, fusionar_resultados_por_corpus
 from src.services.history_db import HistoryManager
@@ -58,6 +62,12 @@ def get_managers():
 @st.cache_resource
 def get_recuperador():
     return Recuperador(get_managers())
+
+
+@st.cache_resource
+def get_progreso():
+    """La base de progreso del profesor de ingles. Separada de la de chat."""
+    return ProgresoDB()
 
 
 @st.cache_resource
@@ -165,7 +175,10 @@ def main():
     view = View(model_manager)
 
     tabs = st.sidebar.radio(
-        "Sección", ["Chatear", "Agente", "Gestionar documentos", "Configuración"], index=0, label_visibility="collapsed"
+        "Sección",
+        ["Chatear", "Agente", "Inglés", "Gestionar documentos", "Configuración"],
+        index=0,
+        label_visibility="collapsed",
     )
 
     # ── Tab: Chatear ───────────────────────────────────────────────────────────
@@ -470,6 +483,10 @@ def main():
             history_db.clear_history(agent_conv_id)
             st.rerun()
 
+    # ── Tab: Inglés ────────────────────────────────────────────────────────────
+    elif tabs == "Inglés":
+        render_pestana_ingles(history_db, get_progreso())
+
     # ── Tab: Gestionar documentos ──────────────────────────────────────────────
     elif tabs == "Gestionar documentos":
         view.show_docs_rag(get_managers())
@@ -524,6 +541,60 @@ def main():
                 "ni siquiera con «..» o enlaces simbólicos que apunten fuera."
             )
 
+        with st.expander("🎓 Profesor de inglés"):
+            ingles_corrector = st.text_input(
+                "Modelo corrector, vía OpenRouter (INGLES_MODELO_CORRECTOR)",
+                value=cfg.INGLES_MODELO_CORRECTOR or "",
+                placeholder="openai/gpt-4o-mini",
+            )
+            st.caption(
+                "Un modelo pequeño corrige mal inglés y te enseña reglas falsas. "
+                "Es el fallo más caro que puede tener esta función: un dato "
+                "equivocado guardado durante meses es peor que no tenerla."
+            )
+            ingles_tutor = st.text_input(
+                "Modelo del tutor (INGLES_MODELO_TUTOR)",
+                value=cfg.INGLES_MODELO_TUTOR or "",
+                placeholder="openai/gpt-4o-mini",
+            )
+            ingles_umbral = st.number_input(
+                "Confianza mínima para que un error cuente (INGLES_CONFIANZA_MINIMA)",
+                min_value=0.0, max_value=1.0, step=0.05, format="%.2f",
+                value=cfg.INGLES_CONFIANZA_MINIMA,
+            )
+            st.caption(
+                "Por debajo de este valor la corrección se te muestra como "
+                "«posible mejora» pero no entra en las estadísticas."
+            )
+
+            st.markdown("**Plantilla del tutor**")
+            if st.button("↩️ Restaurar plantilla por defecto"):
+                _save_cfg("INGLES_PROMPT_TUTOR", "")
+                st.rerun()
+            ingles_plantilla = st.text_area(
+                "Plantilla (INGLES_PROMPT_TUTOR)",
+                value=cfg.INGLES_PROMPT_TUTOR or "",
+                height=220,
+                placeholder=PLANTILLA_POR_DEFECTO,
+                label_visibility="collapsed",
+            )
+            st.caption(
+                "Vacía usa la de por defecto, así que una mejora futura te "
+                "llega sola. Huecos disponibles: `{nivel}`, `{debiles}`, "
+                "`{instruccion}`, `{material}`."
+            )
+            aviso_plantilla = aviso_de_plantilla(ingles_plantilla)
+            if aviso_plantilla:
+                st.warning(aviso_plantilla)
+
+            st.markdown("**Prompt del corrector** (solo lectura)")
+            st.caption(
+                "No se edita: alimenta todo lo que se mide. Romper el tutor da "
+                "una charla sosa y se nota al momento; romper el corrector mete "
+                "basura en tu perfil, es silencioso y no se deshace."
+            )
+            st.code(PROMPT_CORRECTOR, language="text")
+
         if st.button("💾 Guardar configuración", width="stretch", type="primary"):
             _save_cfg("IA_NAME", ia_name)
             _save_cfg("SYSTEM_PROMPT", system_prompt)
@@ -542,6 +613,10 @@ def main():
             _save_cfg("AGENT_MAX_OUTPUT_CHARS", int(agent_max_chars))
             _save_cfg("AGENT_CODE_TOOL_MODE", agent_code_mode)
             _save_cfg("AGENT_FILES_ROOT", agent_files_root)
+            _save_cfg("INGLES_MODELO_CORRECTOR", ingles_corrector)
+            _save_cfg("INGLES_MODELO_TUTOR", ingles_tutor)
+            _save_cfg("INGLES_CONFIANZA_MINIMA", float(ingles_umbral))
+            _save_cfg("INGLES_PROMPT_TUTOR", ingles_plantilla)
             st.success("✅ Configuración guardada correctamente.")
 
 
