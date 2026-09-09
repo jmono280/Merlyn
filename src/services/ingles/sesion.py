@@ -1,4 +1,4 @@
-"""Un turno completo del profesor: corregir, registrar y responder.
+"""Un turno completo del tutor: corregir, registrar y responder.
 
 Dos llamadas al modelo y no una, a proposito: corregir quiere temperatura 0
 y formato rigido, conversar quiere temperatura alta y naturalidad.

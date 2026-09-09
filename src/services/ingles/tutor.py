@@ -13,7 +13,7 @@ Sin Streamlit: lo vigila tests/unit/test_capas.py.
 import src.config as cfg
 from src.services.ingles.modelos import Perfil, Semilla
 
-PLANTILLA_POR_DEFECTO = """Eres un profesor de ingles conversando con un alumno de nivel {nivel}.
+PLANTILLA_POR_DEFECTO = """Eres un tutor de ingles conversando con un alumno de nivel {nivel}.
 
 Habla SOLO en ingles, a un nivel ligeramente por encima del suyo.
 NO corrijas sus errores: otro sistema se encarga de eso.

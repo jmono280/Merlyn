@@ -1,4 +1,4 @@
-"""Contratos del profesor de ingles: lo que viaja entre el corrector, el
+"""Contratos del tutor de ingles: lo que viaja entre el corrector, el
 perfil, el tutor y la interfaz.
 
 Sin dependencias mas alla de la libreria estandar, y sin Streamlit -- lo

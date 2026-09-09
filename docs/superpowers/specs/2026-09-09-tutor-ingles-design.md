@@ -1,11 +1,11 @@
-# Merlyn — Profesor de inglés integrado
+# Merlyn — Tutor de inglés integrado
 
 **Fecha:** 2026-09-09
 **Estado:** pendiente de revisión del usuario
 
 ## 1. Objetivo
 
-Añadir a Merlyn una quinta pestaña, **Inglés**, que sea un profesor con el que
+Añadir a Merlyn una quinta pestaña, **Inglés**, que sea un tutor con el que
 practicar y que **mejore con el uso**: que recuerde qué fallas, adapte de qué te
 habla en función de eso, y te enseñe la evolución.
 
@@ -82,7 +82,7 @@ tests/unit/test_ingles_*.py
 `test_capas.py` NO lo vigilaria — usa `carpeta.glob("*.py")`, que no recurre,
 asi que un subpaquete de `services/` queda fuera del guardia. Verificado el
 2026-09-09. Arreglarlo es la Tarea 1.1 del plan, **antes** de escribir ninguna
-linea del profesor.
+linea del tutor.
 
 La separación es la misma que se aplicó al agente en el commit `82e2d12`:
 lógica en `services/`, pintado en `ui/`, y la costura por callbacks.
@@ -274,7 +274,7 @@ usuario puede editar desde Configuración (Sec. 9.4). Los huecos son lo que
 inyecta el perfil, y por tanto lo que hace que el tutor evolucione.
 
 ```python
-PLANTILLA_TUTOR_POR_DEFECTO = """Eres un profesor de inglés conversando con un alumno de nivel {nivel}.
+PLANTILLA_TUTOR_POR_DEFECTO = """Eres un tutor de inglés conversando con un alumno de nivel {nivel}.
 
 Habla SOLO en inglés, a un nivel ligeramente por encima del suyo.
 NO corrijas sus errores: otro sistema se encarga de eso.
@@ -399,7 +399,7 @@ querer más adelante.
 ## 10. Configuración
 
 ```python
-# --- Profesor de inglés ---
+# --- Tutor de inglés ---
 INGLES_MODELO_CORRECTOR = os.getenv("INGLES_MODELO_CORRECTOR", "")
 INGLES_MODELO_TUTOR     = os.getenv("INGLES_MODELO_TUTOR", "")
 INGLES_CONFIANZA_MINIMA = float(os.getenv("INGLES_CONFIANZA_MINIMA", 0.7))
@@ -439,7 +439,7 @@ Pestaña **Inglés**, quinta en el radio del sidebar.
 - **Aviso permanente**: las frases que practiques salen de tu máquina hacia
   OpenRouter. Debe estar en la UI, no solo en el README.
 
-En la pestaña **Configuración**, un expander `🎓 Profesor de inglés` con los dos
+En la pestaña **Configuración**, un expander `🎓 Tutor de inglés` con los dos
 modelos, el umbral de confianza, la plantilla del tutor en un `text_area` con su
 botón de restaurar, y el prompt del corrector en un `st.code` de solo lectura —
 al lado del expander de identidad que ya guarda `SYSTEM_PROMPT`.

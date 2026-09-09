@@ -1,4 +1,4 @@
-"""Los contratos del profesor de ingles.
+"""Los contratos del tutor de ingles.
 
 modelos.py es casi pura declaracion, asi que aqui solo se fijan las dos
 propiedades que si cambiarian el comportamiento si se perdieran: que el

@@ -130,15 +130,15 @@ def _falta_configuracion() -> str:
                 "de API**: el corrector necesita un modelo grande.")
     if not cfg.INGLES_MODELO_CORRECTOR:
         return ("Falta elegir el modelo corrector. Ponlo en **Configuración → "
-                "Profesor de inglés** (p. ej. `openai/gpt-4o-mini`).")
+                "Tutor de inglés** (p. ej. `openai/gpt-4o-mini`).")
     if not cfg.INGLES_MODELO_TUTOR:
-        return ("Falta elegir el modelo del tutor en **Configuración → Profesor "
-                "de inglés**.")
+        return ("Falta elegir el modelo que conversa, en **Configuración → "
+                "Tutor de inglés**.")
     return ""
 
 
 def _conversacion(history_db) -> int:
-    """La conversacion dedicada del profesor, kind='ingles'.
+    """La conversacion dedicada del tutor, kind='ingles'.
 
     Separada de las de Chatear y de las del Agente por el mismo motivo que
     aquellas: el sidebar de Conversaciones no debe mezclarlas, y
@@ -157,7 +157,7 @@ def render_pestana_ingles(history_db, progreso) -> None:
     from src.services.ingles.semillas import semilla_escenario
     from src.services.ingles.sesion import procesar_turno
 
-    st.title("🎓 Profesor de inglés")
+    st.title("🎓 Tutor de inglés")
 
     problema = _falta_configuracion()
     if problema:

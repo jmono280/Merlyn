@@ -1,6 +1,6 @@
-# Plan de implementación — Profesor de inglés
+# Plan de implementación — Tutor de inglés
 
-**Spec:** `docs/superpowers/specs/2026-09-09-profesor-ingles-design.md`
+**Spec:** `docs/superpowers/specs/2026-09-09-tutor-ingles-design.md`
 **Fecha:** 2026-09-09
 **Estado:** pendiente de aprobación del usuario
 
@@ -28,7 +28,7 @@
 ## Contexto medido antes de escribir el plan
 
 - `conversations.kind` ya existe (`history_db.py:67`) y aísla al agente. El
-  profesor usará `kind="ingles"` sin tocar el esquema.
+  tutor usará `kind="ingles"` sin tocar el esquema.
 - `test_capas.py:35` usa `glob("*.py")`, **no recurre**: un subpaquete de
   `services/` no está vigilado hoy. Verificado el 2026-09-09.
 - `~/.merlyn/` ya existe como raíz de datos fuera del repo
@@ -214,7 +214,7 @@ spec).
         modo que una mejora futura de la plantilla por defecto llegue sola.
       - El prompt del corrector **no** se escribe en `.env` ni se lee de ahí.
 - [ ] **Step 2**: Ejecutar y verificar que falla.
-- [ ] **Step 3**: Expander `🎓 Profesor de inglés` en la pestaña Configuración:
+- [ ] **Step 3**: Expander `🎓 Tutor de inglés` en la pestaña Configuración:
       los dos modelos, el umbral, la plantilla del tutor en `text_area` con
       botón de restaurar, y el prompt del corrector en un `st.code` de solo
       lectura. `INGLES_PROMPT_TUTOR` entra en `config.py` en este step.
@@ -263,7 +263,7 @@ usándolo debe poder cambiar las fases 3 y 4.
 
 ### Tarea 4.2: Documentación
 
-- [ ] `Readme.md`: sección del profesor de inglés, cómo se configura, qué sale
+- [ ] `Readme.md`: sección del tutor de inglés, cómo se configura, qué sale
       de la máquina y qué no.
 - [ ] `memories.md`: qué se hizo, qué se dejó fuera y por qué.
 - [ ] Commit **previa aprobación**.

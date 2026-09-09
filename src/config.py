@@ -117,7 +117,7 @@ CORPORA = {
     },
 }
 
-# --- Profesor de ingles ---
+# --- Tutor de ingles ---
 # Base propia y separada de chat_history.db: el historial dice que se dijo,
 # el progreso dice que sabes y que fallas. Borrar una conversacion no puede
 # costar meses de aprendizaje.

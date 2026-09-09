@@ -66,7 +66,7 @@ def get_recuperador():
 
 @st.cache_resource
 def get_progreso():
-    """La base de progreso del profesor de ingles. Separada de la de chat."""
+    """La base de progreso del tutor de ingles. Separada de la de chat."""
     return ProgresoDB()
 
 
@@ -541,7 +541,7 @@ def main():
                 "ni siquiera con «..» o enlaces simbólicos que apunten fuera."
             )
 
-        with st.expander("🎓 Profesor de inglés"):
+        with st.expander("🎓 Tutor de inglés"):
             ingles_corrector = st.text_input(
                 "Modelo corrector, vía OpenRouter (INGLES_MODELO_CORRECTOR)",
                 value=cfg.INGLES_MODELO_CORRECTOR or "",
