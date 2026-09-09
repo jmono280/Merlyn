@@ -127,3 +127,8 @@ INGLES_DB = Path.home() / ".merlyn" / "ingles" / "progreso.db"
 # "posible mejora" pero NO entra en las estadisticas. Un dato falso acumulado
 # durante meses es peor que no tener la funcion.
 INGLES_CONFIANZA_MINIMA = float(os.getenv("INGLES_CONFIANZA_MINIMA", 0.7))
+
+# El modelo que corrige. Un modelo pequeño corrige mal ingles y te enseña
+# reglas falsas, que es el fallo mas caro que puede tener esta funcion: un
+# dato equivocado guardado meses es peor que no tener la funcion.
+INGLES_MODELO_CORRECTOR = os.getenv("INGLES_MODELO_CORRECTOR", "")

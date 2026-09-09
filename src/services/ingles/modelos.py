@@ -14,7 +14,11 @@ NIVELES = ("A1", "A2", "B1", "B2", "C1", "C2")
 # Familias de error. Se fijan aqui, y no se dejan al criterio del modelo en
 # cada llamada, para que el panel pueda agrupar por tipo sin acabar con
 # veinte sinonimos de "gramatica".
-TIPOS = ("gramatica", "vocabulario", "preposicion", "orden", "registro")
+# "otro" es el cajon de sastre: si el modelo devuelve un tipo que no esta en
+# la lista (p.ej. "grammar" en ingles), el error se conserva ahi en vez de
+# descartarse. Perder un fallo real por un matiz de nomenclatura seria tirar
+# aprendizaje; inventarle un tipo seria peor.
+TIPOS = ("gramatica", "vocabulario", "preposicion", "orden", "registro", "otro")
 
 
 @dataclass(frozen=True)
