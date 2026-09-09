@@ -66,10 +66,16 @@ def procesar_turno(
     origen: str = "teclado",
     plantilla: str | None = None,
     max_turnos: int | None = None,
+    con_tutor: bool = True,
     llamar_corrector: Callable[[str], str] | None = None,
     llamar_conversacion: Callable[[str], str] | None = None,
 ) -> ResultadoTurnoIngles:
-    """Procesa lo que el alumno acaba de escribir y devuelve el turno entero."""
+    """Procesa lo que el alumno acaba de escribir y devuelve el turno entero.
+
+    `con_tutor=False` corrige y no conversa: es el modo texto pegado, donde
+    el alumno trae un correo propio y no quiere que nadie se ponga a charlar
+    sobre el. Ahorra ademas la segunda llamada, que en textos largos pesa.
+    """
     resultado = ResultadoTurnoIngles()
     avisos = []
 
@@ -87,7 +93,11 @@ def procesar_turno(
             _CORRECCION_VACIA, sesion_id=sesion_id, origen=origen
         )
 
-    # 2. Conversar, ya con el perfil actualizado.
+    # 2. Conversar, ya con el perfil actualizado. Salvo que no se quiera.
+    if not con_tutor:
+        resultado.aviso = " ".join(avisos)
+        return resultado
+
     prompt = prompt_de_conversacion(progreso.perfil(), semilla, plantilla=plantilla)
     recortado = recortar_historial(list(historial), max_turnos)
     if recortado:

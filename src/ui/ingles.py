@@ -17,6 +17,7 @@ from src.services.ingles.modelos import Correccion, Error
 
 MODOS = {
     "escenario": "🎭 Escenario de rol",
+    "texto_pegado": "📄 Corregir un texto mío",
 }
 
 AVISO_DE_PRIVACIDAD = (
@@ -153,6 +154,52 @@ def _conversacion(history_db) -> int:
     return st.session_state.ingles_conversation_id
 
 
+def _render_texto_pegado(progreso) -> None:
+    """Panel de correccion suelta: no toca la conversacion.
+
+    Pegar un correo para revisarlo no es parte de la charla con el tutor, asi
+    que no entra en el historial. Los errores si cuentan en el perfil: es
+    practica de verdad. Cada correccion abre y cierra su propia sesion, para
+    que un dia en el que solo se corrijan textos siga contando en la racha.
+    """
+    from src.services.ingles.modelos import Semilla
+    from src.services.ingles.sesion import procesar_turno
+    from src.services.ingles.texto_pegado import validar_texto
+
+    st.markdown("Pega aquí un correo, un README o lo que hayas escrito en inglés.")
+    st.caption(AVISO_DE_PRIVACIDAD)
+    texto = st.text_area(
+        "Tu texto", height=220, key="ingles_texto_pegado",
+        label_visibility="collapsed",
+    )
+
+    if st.button("✍️ Corregir", type="primary"):
+        problema = validar_texto(texto)
+        if problema:
+            st.warning(problema)
+        else:
+            with st.spinner("Corrigiendo..."):
+                sesion = progreso.abrir_sesion("texto_pegado")
+                resultado = procesar_turno(
+                    texto=texto,
+                    semilla=Semilla(modo="texto_pegado", instruccion=""),
+                    progreso=progreso,
+                    sesion_id=sesion,
+                    con_tutor=False,
+                )
+                nivel = resultado.correccion.nivel_estimado if resultado.correccion else ""
+                progreso.cerrar_sesion(sesion, [nivel] if nivel else [])
+            st.session_state.ingles_ultima_correccion = resultado
+
+    ultima = st.session_state.get("ingles_ultima_correccion")
+    if ultima is None:
+        return
+    if ultima.aviso:
+        st.warning(ultima.aviso)
+    if ultima.correccion is not None:
+        _pintar_correccion(ultima.correccion)
+
+
 def render_pestana_ingles(history_db, progreso) -> None:
     from src.services.ingles.semillas import semilla_escenario
     from src.services.ingles.sesion import procesar_turno
@@ -172,12 +219,17 @@ def render_pestana_ingles(history_db, progreso) -> None:
     columna_racha.metric("Días seguidos", perfil.dias_racha)
     columna_errores.metric("Errores registrados", perfil.total_errores)
 
-    # ── Escenario ─────────────────────────────────────────────────────────────
     st.sidebar.markdown("**🎭 Modo de práctica**")
-    st.sidebar.selectbox(
+    modo = st.sidebar.selectbox(
         "Modo", options=list(MODOS), format_func=lambda m: MODOS[m],
         key="ingles_modo", label_visibility="collapsed",
     )
+
+    if modo == "texto_pegado":
+        _render_texto_pegado(progreso)
+        return
+
+    # ── Escenario ─────────────────────────────────────────────────────────────
     situacion = st.sidebar.text_input(
         "Situación (opcional)", placeholder="pedir cita en el médico",
         key="ingles_situacion",

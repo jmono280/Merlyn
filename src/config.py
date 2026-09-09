@@ -146,3 +146,8 @@ INGLES_MAX_TURNOS_CTX = int(os.getenv("INGLES_MAX_TURNOS_CTX", 12))
 # asi, mientras no se toque, una mejora futura de la plantilla por defecto
 # llega sola en vez de quedarse congelada en el .env.
 INGLES_PROMPT_CONVERSACION = os.getenv("INGLES_PROMPT_CONVERSACION", "")
+
+# Tope del modo "texto pegado". Por encima se rechaza diciendo cuanto sobra,
+# nunca se trunca: corregir medio texto haria creer al alumno que la otra
+# mitad estaba bien.
+INGLES_MAX_CARACTERES = int(os.getenv("INGLES_MAX_CARACTERES", 4000))
