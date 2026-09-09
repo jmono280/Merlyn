@@ -116,3 +116,14 @@ CORPORA = {
         "chunk_overlap": 200,
     },
 }
+
+# --- Profesor de ingles ---
+# Base propia y separada de chat_history.db: el historial dice que se dijo,
+# el progreso dice que sabes y que fallas. Borrar una conversacion no puede
+# costar meses de aprendizaje.
+INGLES_DB = Path.home() / ".merlyn" / "ingles" / "progreso.db"
+
+# Por debajo de esta confianza, una correccion se le enseña al alumno como
+# "posible mejora" pero NO entra en las estadisticas. Un dato falso acumulado
+# durante meses es peor que no tener la funcion.
+INGLES_CONFIANZA_MINIMA = float(os.getenv("INGLES_CONFIANZA_MINIMA", 0.7))
