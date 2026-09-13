@@ -139,6 +139,32 @@ empezaran por `{`. De los tres modelos medidos, cazaba uno. La sonda, que solo p
 
 ### Merecería la pena
 
+- **Visor de rendimiento por modelo cargado.** Pedido el 2026-09-13. Ver, para el
+  modelo que esté cargado en cada momento, las métricas de velocidad:
+
+  ```
+  total duration:     14.159994002s
+  load duration:       8.827827827s
+  prompt eval rate:  103.64 tokens/s
+  eval rate:          22.32 tokens/s
+  ```
+
+  Ese formato concreto es el de `ollama run --verbose`. La pregunta abierta es qué
+  expone cada proveedor y si se pueden presentar juntos:
+  - **Ollama** las da nativas: la respuesta de `/api/generate` y `/api/chat` trae
+    `total_duration`, `load_duration`, `prompt_eval_count`, `prompt_eval_duration`,
+    `eval_count`, `eval_duration` (nanosegundos; las tasas se derivan). Hay que
+    comprobar si LangChain (`ChatOllama`) las deja llegar o las descarta al envolver
+    la respuesta — puede que haya que llamar al API directamente.
+  - **HuggingFace / LlamaCpp local**: no hay nada equivalente de serie; habría que
+    cronometrar y contar tokens a mano.
+  - **OpenRouter**: devuelve uso de tokens y coste, no tasas. La latencia hay que
+    medirla desde el cliente. `load duration` no tiene sentido ahí.
+
+  Encaja con el visor de RAM que ya existe (`src/utils/recursos.py`), y sería la
+  base para decidir con datos lo de la GPU en vez de a ojo. Ojo al diseño: medir no
+  puede añadir una llamada extra ni ralentizar la respuesta.
+
 - **Conectar `num_ctx`.** El control *Context Size* se retiró porque no llegaba al modelo.
   Conectarlo de verdad es funcionalidad nueva, no un arreglo.
 - **"Max History" no hace nada en la pestaña Agente.** Se renderiza pero el agente pasa el
