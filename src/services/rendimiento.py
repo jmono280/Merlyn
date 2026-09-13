@@ -39,6 +39,13 @@ def mediana(valores):
     return (limpios[mitad - 1] + limpios[mitad]) / 2
 
 
+def _maximo(valores):
+    """El mayor de los valores que existan, o None si no hay ninguno."""
+    limpios = [v for v in valores if isinstance(v, (int, float))
+               and not isinstance(v, bool)]
+    return max(limpios) if limpios else None
+
+
 @dataclass(frozen=True)
 class ResumenModelo:
     proveedor: str
@@ -135,10 +142,13 @@ class RendimientoDB:
                 modelo=modelo,
                 llamadas=len(g["total"]),
                 total_s=mediana(g["total"]),
-                # Solo la primera llamada carga el modelo; el resto lo
-                # encuentra en RAM y trae None. La mediana de lo que quede
-                # es la carga de verdad.
-                carga_s=mediana(g["carga"]),
+                # El maximo, no la mediana. Medido el 2026-09-13 con
+                # gemma3:4b: la carga real fue 3.7s y las dos llamadas
+                # siguientes, ya con el modelo en RAM, informaron de 0.3s.
+                # La mediana de [3.7, 0.3, 0.3] es 0.3 y enterraba el unico
+                # dato que era una carga de verdad. Cargar es lo que tardo
+                # cuando de verdad cargo.
+                carga_s=_maximo(g["carga"]),
                 prompt_tok_s=mediana(g["prompt"]),
                 gen_tok_s=mediana(g["gen"]),
                 # El coste se suma: interesa cuanto llevas gastado, no el

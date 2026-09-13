@@ -180,3 +180,28 @@ def test_se_puede_borrar_solo_un_modelo(db):
     db.borrar(modelo="a")
 
     assert [f.modelo for f in db.resumen()] == ["b"]
+
+
+def test_la_carga_real_no_la_entierran_las_llamadas_posteriores():
+    """Medido el 2026-09-13 contra gemma3:4b, y lo encontro esta prueba:
+
+        vuelta 1: carga 3.7s   <- la carga de verdad
+        vuelta 2: carga 0.3s   <- ya estaba en RAM
+        vuelta 3: carga 0.3s
+        mediana:  0.3s         <- la columna mentia
+
+    Ollama informa de una load_duration pequeña pero no nula cuando el
+    modelo ya esta residente. Con la mediana, dos llamadas "calientes"
+    entierran la unica medicion que era una carga de verdad. Se toma el
+    maximo: cargar es lo que tardo cuando de verdad cargo.
+    """
+    import pytest as _pytest
+    from src.services.rendimiento import RendimientoDB
+    import tempfile, pathlib
+
+    db = RendimientoDB(pathlib.Path(tempfile.mkdtemp()) / "r.db")
+    db.registrar(metrica(carga_s=3.7))
+    db.registrar(metrica(carga_s=0.3))
+    db.registrar(metrica(carga_s=0.3))
+
+    assert db.resumen()[0].carga_s == _pytest.approx(3.7)
