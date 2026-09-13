@@ -151,3 +151,8 @@ INGLES_PROMPT_CONVERSACION = os.getenv("INGLES_PROMPT_CONVERSACION", "")
 # nunca se trunca: corregir medio texto haria creer al alumno que la otra
 # mitad estaba bien.
 INGLES_MAX_CARACTERES = int(os.getenv("INGLES_MAX_CARACTERES", 4000))
+
+# Medidas de velocidad por modelo. Base propia y pequeña: una fila por
+# llamada, para poder comparar un modelo de hoy con otro de mañana sin
+# tener que evaluarlos todos de una sentada.
+RENDIMIENTO_DB = Path.home() / ".merlyn" / "rendimiento.db"

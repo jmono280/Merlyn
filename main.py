@@ -24,6 +24,7 @@ from src.ui.ingles import aviso_de_plantilla, render_pestana_ingles
 from src.services.ingles.correccion import PROMPT_CORRECTOR
 from src.services.ingles.conversacion import PLANTILLA_POR_DEFECTO
 from src.services.ingles.progreso import ProgresoDB
+from src.services.rendimiento import RendimientoDB
 from src.services.vectors import ChromaManager
 from src.services.retrieval import Recuperador, assemble_context, fusionar_resultados_por_corpus
 from src.services.history_db import HistoryManager
@@ -62,6 +63,13 @@ def get_managers():
 @st.cache_resource
 def get_recuperador():
     return Recuperador(get_managers())
+
+
+@st.cache_resource
+def get_rendimiento():
+    """Las medidas de velocidad por modelo. Persisten entre sesiones para
+    poder comparar un modelo probado hoy con otro probado mañana."""
+    return RendimientoDB()
 
 
 @st.cache_resource
@@ -191,6 +199,10 @@ def main():
             actions = view.show_model_selection(
                 is_model_loaded=is_loaded,
                 loaded_model_name=loaded_model,
+                metricas_ultima=getattr(
+                    st.session_state.llm_service, "ultimas_metricas", None
+                ),
+                rendimiento_db=get_rendimiento(),
             )
 
         if actions["load"]:
@@ -277,6 +289,12 @@ def main():
 
                     elapsed_time = round(time.time() - start_time, 2)
                     st.caption(f"respondido en {elapsed_time} segundos")
+
+                    # El visor de rendimiento se alimenta aqui: LLMService ya
+                    # dejo las metricas al agotarse el stream.
+                    get_rendimiento().registrar(
+                        st.session_state.llm_service.ultimas_metricas
+                    )
 
                     if resultado_final.hits:
                         with st.expander(f"📄 {len(resultado_final.hits)} fragmentos recuperados"):

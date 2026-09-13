@@ -1,9 +1,12 @@
 from langchain_ollama import ChatOllama
 from langchain_community.chat_models import ChatLlamaCpp
 from langchain_openai import ChatOpenAI
+import time
+
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 import src.config as cfg
+from src.services.metricas_modelo import extraer
 import os
 
 
@@ -92,6 +95,15 @@ class LLMService:
         ])
         
         self.chain = self.prompt | self.model | StrOutputParser()
+        # La misma cadena sin el parser de texto. Hace falta porque
+        # StrOutputParser convierte los trozos en str y con ellos se van los
+        # metadatos: para cuando el stream llega a main.py, las metricas de
+        # velocidad ya no existen. Medido el 2026-09-13.
+        self._cadena_cruda = self.prompt | self.model
+
+        # Metricas de la ultima llamada, para el visor de rendimiento.
+        # None hasta que haya una, y se limpia al empezar cada llamada.
+        self.ultimas_metricas = None
 
     def answer_question(self, question, chat_history: str = "", context: str = ""):
         #print(f"LLMService ({self.provider}): Generating response for question: {question}")
@@ -115,11 +127,34 @@ class LLMService:
         )
 
     def stream_response(self, query_text: str, chat_history: str = "", context: str = ""):
-        return self.chain.stream({
+        """Genera la respuesta trozo a trozo y, de paso, mide la llamada.
+
+        Sigue devolviendo texto -- es lo que espera st.write_stream -- pero
+        recorre la cadena cruda para poder quedarse con los metadatos, que
+        el parser de texto descartaria. Las metricas quedan en
+        `ultimas_metricas` cuando el stream se agota.
+        """
+        self.ultimas_metricas = None
+        inicio = time.perf_counter()
+        acumulado = None
+
+        for trozo in self._cadena_cruda.stream({
             "context": context,
             "chat_history": chat_history,
             "question": query_text,
-        })
+        }):
+            acumulado = trozo if acumulado is None else acumulado + trozo
+            yield getattr(trozo, "content", trozo)
+
+        if acumulado is None:
+            return
+        try:
+            self.ultimas_metricas = extraer(
+                acumulado, self.provider, self.model_name,
+                segundos_cliente=time.perf_counter() - inicio,
+            )
+        except Exception:  # noqa: BLE001 -- medir no puede tumbar el chat
+            self.ultimas_metricas = None
 
     async def stream_response_async(self, query_text: str, chat_history: str = "", context: str = ""):
         async for chunk in self.chain.astream({

@@ -1,5 +1,6 @@
 import os
 import src.config as cfg
+from src.ui.rendimiento import mostrar_rendimiento
 import streamlit as st
 from src.models.model import ModelManager
 from src.models.query import Query
@@ -21,7 +22,8 @@ class View:
         self._current_provider: str = cfg.LLM_PROVIDER
 
     def show_model_selection(self, is_model_loaded: bool = False, loaded_model_name: str = None,
-                             solo_con_tools: bool = False) -> dict:
+                             solo_con_tools: bool = False,
+                             metricas_ultima=None, rendimiento_db=None) -> dict:
         """Muestra los controles de configuración del modelo (sin expander — se llama desde dentro de uno).
 
         `solo_con_tools`: si True, la lista se filtra a los modelos que
@@ -144,6 +146,12 @@ class View:
         else:
             texto_modelos = " · ".join(f"{nombre} ({tamano:.1f} GB)" for nombre, tamano in modelos)
             st.caption(f"📦 Ollama: {texto_modelos}")
+
+        # Visor de rendimiento: misma pregunta que el de RAM -- que esta
+        # haciendo el modelo que tengo cargado -- asi que va en el mismo
+        # sitio. Opcional: si no se le pasa la base, no se pinta nada.
+        if rendimiento_db is not None:
+            mostrar_rendimiento(st, metricas_ultima, rendimiento_db)
 
         params = st.text_input("Temperatura:", value=str(cfg.DEFAULT_TEMPERATURE))
         # Max History solo lo usa la pestaña Chatear (main.py lee
