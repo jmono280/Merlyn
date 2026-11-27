@@ -66,6 +66,38 @@ def get_recuperador():
     return Recuperador(get_managers())
 
 
+def _aplicar_servidor_ollama(acciones: dict):
+    """Tras el selector Local/Remoto: guarda la IP nueva y, si el servidor
+    activo cambio, descarta lo que quedo atado al anterior.
+
+    get_managers() y get_recuperador() estan cacheados y su cliente de
+    embeddings se creo con el host de entonces: sin limpiarlos, un cambio a
+    remoto dejaria las consultas RAG yendo al servidor local sin avisar. Un
+    modelo ya cargado tambien lleva su host dentro, asi que se descarta y se
+    avisa; si no, la barra lateral diria "cargado" hablando con otro
+    servidor.
+    """
+    ip_nueva = acciones.get("ollama_ip_nueva")
+    if ip_nueva:
+        _save_cfg("OLLAMA_REMOTE_HOST", ip_nueva)
+    activo = st.session_state.get("ollama_host_activo")
+    if activo == st.session_state.get("_ollama_host_en_uso"):
+        return
+    st.session_state["_ollama_host_en_uso"] = activo
+    get_managers.clear()
+    get_recuperador.clear()
+    descartado = False
+    for servicio in ("llm_service", "agent_service"):
+        if st.session_state.get(servicio) is not None:
+            st.session_state[servicio] = None
+            descartado = True
+    if descartado:
+        st.session_state["_aviso_servidor"] = (
+            "Cambiaste de servidor Ollama: vuelve a cargar el modelo."
+        )
+    st.rerun()
+
+
 @st.cache_resource
 def get_rendimiento():
     """Las medidas de velocidad por modelo. Persisten entre sesiones para
@@ -180,6 +212,13 @@ def main():
     # ── Sidebar ────────────────────────────────────────────────────────────────
     _sidebar_conversations(history_db)
 
+    # El servidor Ollama activo vive en la sesion, no en el .env: cada sesion
+    # nueva arranca en local. Solo la ultima IP se guarda.
+    cfg.OLLAMA_HOST_ACTIVO = st.session_state.get("ollama_host_activo")
+    aviso_servidor = st.session_state.pop("_aviso_servidor", None)
+    if aviso_servidor:
+        st.sidebar.warning(aviso_servidor)
+
     model_manager = ModelManager()
     view = View(model_manager)
 
@@ -205,6 +244,8 @@ def main():
                 ),
                 rendimiento_db=get_rendimiento(),
             )
+
+        _aplicar_servidor_ollama(actions)
 
         if actions["load"]:
             with st.sidebar:
@@ -376,6 +417,8 @@ def main():
                 solo_con_tools=True,
             )
 
+        _aplicar_servidor_ollama(agent_actions)
+
         if agent_actions["load"]:
             with st.sidebar:
                 with st.spinner("Comprobando que el modelo usa herramientas..."):
@@ -531,7 +574,6 @@ def main():
             chunk_overlap = st.number_input("Solapamiento (CHUNK_OVERLAP)", min_value=0, max_value=1000, value=cfg.CHUNK_OVERLAP, step=50)
 
         with st.expander("🔑 Claves de API y URLs"):
-            ollama_url = st.text_input("Ollama API URL", value=cfg.OLLAMA_API_URL or "")
             or_key = st.text_input("OpenRouter API Key", value=cfg.OPENROUTER_API_KEY or "", type="password")
             hf_token = st.text_input("HuggingFace Token", value=cfg.HUGGINGFACE_API_TOKEN or "", type="password")
 
@@ -627,7 +669,6 @@ def main():
             _save_cfg("RAG_SCORE_THRESHOLD", float(rag_thresh))
             _save_cfg("CHUNK_SIZE", int(chunk_size))
             _save_cfg("CHUNK_OVERLAP", int(chunk_overlap))
-            _save_cfg("OLLAMA_API_URL", ollama_url)
             _save_cfg("OPENROUTER_API_KEY", or_key)
             _save_cfg("HUGGINGFACE_API_TOKEN", hf_token)
             _save_cfg("LLAMACPP_N_CTX", int(llamacpp_ctx))

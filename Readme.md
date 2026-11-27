@@ -124,6 +124,23 @@ hilo: una llamada colgada a nivel C no es interrumpible por ningún timeout.
 
 ---
 
+## Ollama local o remoto
+
+Con el proveedor `ollama` aparece el selector **Servidor Ollama: Local / Remoto**.
+
+- **Local** (por defecto, y siempre al empezar una sesión): igual que siempre.
+- **Remoto**: escribe la IP del servidor (`192.168.1.50`, con o sin puerto; por
+  defecto `11434`). Se guarda en `OLLAMA_REMOTE_HOST` para la próxima vez, pero el
+  modo no: cada sesión vuelve a empezar en Local. **Probar conexión** comprueba que
+  el servidor responde.
+
+Chat, embeddings, listado de modelos y descarga van al servidor elegido. El modelo
+de embeddings (`MODEL_EMBEDDINGS`) tiene que estar descargado también allí, y ser el
+mismo con el que indexaste. Al cambiar de servidor se descarta el modelo cargado.
+
+Ollama no tiene autenticación: en el servidor, `OLLAMA_HOST=0.0.0.0` lo abre a toda
+la red. Limítalo con firewall a tu equipo, o accede por túnel SSH o VPN.
+
 ## Proveedores de modelos soportados
 
 Configurables desde *Configuración* o en `src/.env` (`LLM_PROVIDER`):
@@ -198,7 +215,6 @@ pip install -r requirements.txt
 Configura `src/.env`:
 
 ```
-OLLAMA_API_URL="http://localhost:11434/api/generate"
 OLLAMA_MODEL="llama3.2"
 MODEL_EMBEDDINGS="nomic-embed-text-v2-moe"
 IA_NAME="Merlyn"

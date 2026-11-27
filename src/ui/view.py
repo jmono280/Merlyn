@@ -7,7 +7,7 @@ from src.models.query import Query
 from typing import List, Dict, Optional
 from src.services.ingest import add_documents
 from src.services.vectors import ChromaManager
-from src.utils import recursos
+from src.utils import ollama_host, recursos
 
 
 
@@ -20,6 +20,54 @@ class View:
         self._current_temperature: float = None
         self._max_history: int = None
         self._current_provider: str = cfg.LLM_PROVIDER
+
+    def _seleccion_servidor_ollama(self):
+        """Selector Local / Remoto de Ollama. Devuelve (invalido, ip_a_guardar).
+
+        Local es el valor de cada sesion nueva: el modo no se persiste, solo
+        la ultima IP (cfg.OLLAMA_REMOTE_HOST). El servidor activo se deja en
+        st.session_state["ollama_host_activo"] -- main.py lo copia a
+        cfg.OLLAMA_HOST_ACTIVO al empezar cada ejecucion -- y tambien en cfg
+        para que lo vea el resto de esta misma ejecucion.
+
+        `invalido` es True si se eligio Remoto sin una direccion valida. NO
+        se cae a local en silencio: el usuario creeria estar usando el
+        servidor y estaria usando esta maquina. El llamador deja la lista de
+        modelos vacia, y con ella el boton de carga deshabilitado.
+        """
+        activo = st.session_state.get("ollama_host_activo")
+        modo = st.radio(
+            "Servidor Ollama:",
+            options=["Local", "Remoto"],
+            index=1 if activo else 0,
+            horizontal=True,
+            key="ollama_modo",
+        )
+        host, invalido, ip_nueva = None, False, None
+        if modo == "Remoto":
+            texto = st.text_input(
+                "IP o dirección del servidor:",
+                value=cfg.OLLAMA_REMOTE_HOST or "",
+                key="ollama_ip",
+                placeholder="ej. 192.168.1.50",
+            )
+            host = ollama_host.normalizar_host(texto)
+            if host is None:
+                invalido = True
+                if (texto or "").strip():
+                    st.error("Dirección no válida. Usa una IP o nombre, con puerto opcional.")
+                else:
+                    st.info("Escribe la IP del servidor Ollama.")
+            else:
+                st.caption(f"Servidor: {host}")
+                if st.button("🔌 Probar conexión", key="ollama_probar"):
+                    ok, detalle = ollama_host.probar_conexion(host)
+                    (st.success if ok else st.error)(detalle)
+                if host != cfg.OLLAMA_REMOTE_HOST:
+                    ip_nueva = host
+        st.session_state["ollama_host_activo"] = host
+        cfg.OLLAMA_HOST_ACTIVO = host
+        return invalido, ip_nueva
 
     def show_model_selection(self, is_model_loaded: bool = False, loaded_model_name: str = None,
                              solo_con_tools: bool = False,
@@ -44,6 +92,10 @@ class View:
             horizontal=True,
         )
 
+        servidor_invalido, ollama_ip_nueva = False, None
+        if self._current_provider == "ollama":
+            servidor_invalido, ollama_ip_nueva = self._seleccion_servidor_ollama()
+
         # "Solo modelos gratuitos" solo tiene sentido para openrouter: es
         # el unico proveedor con precio consultable (ver
         # src.models.openrouter._es_gratis). No persiste entre sesiones a
@@ -62,10 +114,15 @@ class View:
                 key=f"openrouter_solo_gratis_{solo_con_tools}",
             )
 
-        available_models = self._model_manager.get_available_models(
-            self._current_provider, solo_con_tools=solo_con_tools, solo_gratis=solo_gratis
-        )
-        if solo_con_tools and self._current_provider == "ollama" and not available_models:
+        if servidor_invalido:
+            # Remoto sin direccion valida: preguntar ahora listaria los
+            # modelos de esta maquina y los presentaria como los del servidor.
+            available_models = []
+        else:
+            available_models = self._model_manager.get_available_models(
+                self._current_provider, solo_con_tools=solo_con_tools, solo_gratis=solo_gratis
+            )
+        if solo_con_tools and self._current_provider == "ollama" and not available_models and not servidor_invalido:
             # Lista filtrada vacia por dos motivos muy distintos: o bien
             # Ollama respondio con modelos pero ninguno declara 'tools', o
             # bien no se pudo listar ningun modelo (servicio caido,
@@ -131,8 +188,14 @@ class View:
         # empezo a hacer swap. Un numero de RAM libre no lo hubiera evitado;
         # ver que modelos estan cargados si, asi que se muestra siempre, no
         # solo cuando algo va mal.
-        disponible_gb, total_gb = recursos.memoria_sistema()
-        st.caption(f"🧠 RAM: {disponible_gb:.1f} GB libres de {total_gb:.1f} GB")
+        remoto = ollama_host.host_activo() is not None
+        if remoto:
+            # psutil mide ESTA maquina; con el modelo en el servidor ese
+            # numero no dice nada de donde se carga.
+            st.caption("🧠 RAM: la del servidor remoto, no medible desde aquí")
+        else:
+            disponible_gb, total_gb = recursos.memoria_sistema()
+            st.caption(f"🧠 RAM: {disponible_gb:.1f} GB libres de {total_gb:.1f} GB")
 
         modelos = recursos.modelos_cargados()
         if modelos is None:
@@ -189,7 +252,7 @@ class View:
             if MAX_HISTORY is not None:
                 self._max_history = int(MAX_HISTORY)
 
-        return {"load": load_button, "unload": unload_button}
+        return {"load": load_button, "unload": unload_button, "ollama_ip_nueva": ollama_ip_nueva}
 
     def show_docs_rag(self, managers: Dict[str, ChromaManager]) -> None:
         """Muestra la lista de documentos y permite subir nuevos o eliminar existentes.
