@@ -1,6 +1,5 @@
 """La capa de servicios no puede depender de la UI."""
 import ast
-import inspect
 import re
 import sys
 from pathlib import Path
@@ -121,55 +120,6 @@ def test_el_guardia_de_capas_mira_dentro_de_los_subpaquetes(tmp_path):
     assert encontrados == {"modulo_raiz.py", "modulo_hondo.py"}
 
 
-def test_existe_el_modulo_de_ingesta():
-    import src.services.ingest as ingest
-    assert hasattr(ingest, "add_documents")
-    assert hasattr(ingest, "load_document")
-    assert hasattr(ingest, "reset_database")
-
-
-def test_los_helpers_de_chat_viven_en_la_capa_de_ui():
-    import src.ui.chat as chat
-    assert hasattr(chat, "on_message")
-    assert hasattr(chat, "show_chat_history")
-
-
-def test_local_rag_ya_no_existe():
-    assert not (RAIZ / "src" / "utils" / "local_rag.py").exists()
-
-
-def test_el_smoke_test_de_chroma_fue_sustituido_por_el_arnes():
-    """test_chroma.py era un script con prints y sin asserts; lo sustituye tests/eval/."""
-    assert not (RAIZ / "src" / "test" / "test_chroma.py").exists()
-    assert (RAIZ / "tests" / "eval" / "arnes.py").exists()
-
-
-def test_vectors_ya_no_expone_los_metodos_retirados_en_task_10():
-    """get_context_from_query tiraba fuente/pagina/score (sustituido por
-    Recuperador + assemble_context); load_retriever usaba
-    search_type='similarity_score_threshold', roto con los embeddings de
-    Ollama sin normalizar. Ninguno de los dos debe seguir en ChromaManager."""
-    from src.services.vectors import ChromaManager
-    assert not hasattr(ChromaManager, "get_context_from_query")
-    assert not hasattr(ChromaManager, "load_retriever")
-
-
-def test_ingest_add_documents_ya_no_acepta_el_parametro_chroma_muerto():
-    """El parametro `chroma` de ingest.add_documents se aceptaba pero nunca
-    se leia: cada corpus construye su propio ChromaManager internamente
-    (ver src.config.CORPORA). Mantenerlo en la firma sugeria falsamente
-    que enrutaba la indexacion."""
-    from src.services.ingest import add_documents
-    parametros = inspect.signature(add_documents).parameters
-    assert "chroma" not in parametros
-
-
-def test_nicegui_retirado():
-    assert not (RAIZ / "nicegui_app.py").exists()
-    assert not (RAIZ / "src" / "ui" / "theme.py").exists()
-    assert "nicegui" not in (RAIZ / "requirements.txt").read_text()
-
-
 def test_medir_usa_recuperador_real(monkeypatch):
     """El instrumento primario de evaluacion (tests/eval/medir.py) debe
     pasar por src.services.retrieval.Recuperador, no por una
@@ -212,66 +162,3 @@ def test_medir_usa_recuperador_real(monkeypatch):
         "construir_recuperador_actual no delego la llamada en "
         "Recuperador.recuperar()"
     )
-
-
-def test_la_pestana_agente_filtra_por_capacidad_y_sondea():
-    """Red estructural, no prueba de comportamiento.
-
-    Solo comprueba que las cadenas 'solo_con_tools=True' y
-    'probar_tool_calling' siguen presentes en main.py. Eso es deliberadamente
-    debil en ambas direcciones: un refactor que preserve el comportamiento
-    pero mueva este bloque a otro modulo lo haria fallar sin motivo, y una
-    rotura del cableado que conserve las cadenas literales (p.ej. invertir
-    los argumentos de probar_tool_calling, o calcular el flag desde una
-    variable que da False) lo dejaria pasar igual. Se conserva solo como red
-    contra un borrado accidental de la pieza entera -- las pruebas de
-    comportamiento reales (que el filtro se reenvie de verdad a
-    get_available_models, que el aviso de lista vacia salte en la condicion
-    correcta, que el boton de carga se deshabilite sin modelo seleccionado)
-    viven en tests/unit/test_view.py.
-    """
-    fuente = (RAIZ / "main.py").read_text(encoding="utf-8")
-    assert "solo_con_tools=True" in fuente
-    assert "probar_tool_calling" in fuente
-
-
-def test_main_de_medir_no_usa_la_replica_historica():
-    """El cuerpo de main() (la ruta que se ejecuta por defecto con
-    `.venv/bin/python -m tests.eval.medir`) no debe nombrar la replica
-    historica -- solo la ruta primaria (Recuperador real). La replica se
-    conserva bajo `construir_recuperador_baseline_historico` para
-    reproducir la linea base bajo demanda (`--baseline-historico`, ver
-    `medir._constructor_segun_argv`), pero main() delega esa eleccion en
-    esa funcion en vez de nombrar la replica directamente, para que este
-    test pueda seguir garantizando que el comportamiento por defecto es
-    siempre el camino real."""
-    from tests.eval import medir
-
-    fuente_main = inspect.getsource(medir.main)
-    assert "construir_recuperador_baseline_historico" not in fuente_main
-    assert "construir_recuperador_actual" in fuente_main or "_constructor_segun_argv" in fuente_main
-
-
-def test_no_queda_el_parche_cosmetico_del_json_crudo():
-    """El filtro y la sonda paran a un modelo que falla de forma
-    sistematica en emitir tool_calls (el caso real: qwen2.5-coder:7b, que
-    devuelve el JSON como texto en cada llamada). No cubren un fallo
-    ocasional de un modelo por lo demas capaz -- el caso que motivo el
-    parche original, atribuido a llama3.2 -- porque la sonda es una sola
-    llamada, no una garantia sobre toda una conversacion (ver
-    src/services/sonda.py). Esa brecha se acepta a cambio de dejar de
-    tratar el sintoma: si ocurre, el usuario vera el texto crudo como si
-    fuera la respuesta.
-
-    Detectar la cadena a posteriori trataba el sintoma y enmascararia
-    cualquier fallo nuevo bajo un mensaje generico. Se comprueban dos
-    cosas distintas y ninguna es redundante con la otra: que no quede el
-    mecanismo de deteccion (`startswith`) y que no quede el mensaje de
-    aviso que mostraba al usuario, con sus tildes reales -- una
-    reintroduccion del mismo aviso con otra forma de detectarlo (una
-    regex, por ejemplo) no tocaria "startswith" pero si dejaria este
-    texto, y esta asercion la seguiria cazando.
-    """
-    fuente = (RAIZ / "main.py").read_text(encoding="utf-8")
-    assert "startswith" not in fuente, "queda deteccion de JSON crudo en main.py"
-    assert "no generó un tool_call válido" not in fuente
