@@ -49,3 +49,25 @@ def modelos_cargados() -> list[tuple[str, float]] | None:
         # Cualquier otra forma inesperada (p.ej. 'models' no iterable)
         # tambien es un desconocido, no una lista vacia verificada.
         return None
+
+
+def descargar_modelo(proveedor: str, nombre: str | None) -> bool:
+    """Pide a Ollama que saque de RAM `nombre` ahora mismo (keep_alive=0).
+
+    Con Ollama el modelo vive en el servidor, no en este proceso: soltar el
+    cliente de LangChain no lo libera, y seguiria ocupando RAM hasta que
+    expire su keep_alive (medido el 2026-11-27: 2.9 GB que no se liberaban).
+    Solo descarga el modelo indicado -- el que Merlyn cargo --, no los
+    demas que Ollama tenga cargados para otras aplicaciones.
+
+    Devuelve True si Ollama acepto la peticion, False si no habia nada que
+    pedirle (otro proveedor, sin nombre) o si fallo. Nunca propaga: un
+    Ollama caido no debe romper el boton de descargar.
+    """
+    if proveedor != "ollama" or not nombre:
+        return False
+    try:
+        ollama.generate(model=nombre, prompt="", keep_alive=0)
+        return True
+    except Exception:
+        return False

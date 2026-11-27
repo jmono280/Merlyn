@@ -28,6 +28,7 @@ from src.services.rendimiento import RendimientoDB
 from src.services.vectors import ChromaManager
 from src.services.retrieval import Recuperador, assemble_context, fusionar_resultados_por_corpus
 from src.services.history_db import HistoryManager
+from src.utils.recursos import descargar_modelo
 import gc
 import src.config as cfg
 
@@ -218,7 +219,10 @@ def main():
         if actions["unload"]:
             with st.sidebar:
                 with st.spinner("Descargando modelo..."):
+                    _servicio = st.session_state.llm_service
                     st.session_state.llm_service = None
+                    if _servicio is not None:
+                        descargar_modelo(_servicio.provider, _servicio.model_name)
                     gc.collect()
                     try:
                         import torch
@@ -411,7 +415,10 @@ def main():
         if agent_actions["unload"]:
             with st.sidebar:
                 with st.spinner("Descargando agente..."):
+                    _servicio = st.session_state.agent_service
                     st.session_state.agent_service = None
+                    if _servicio is not None:
+                        descargar_modelo(_servicio.provider, _servicio.model_name)
                     gc.collect()
                     st.success("Agente descargado correctamente.")
                     time.sleep(1)

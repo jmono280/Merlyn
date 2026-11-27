@@ -85,3 +85,40 @@ def test_modelos_cargados_devuelve_none_si_la_respuesta_no_tiene_models(monkeypa
     monkeypatch.setattr(recursos.ollama, "ps", lambda: _RespuestaSinModels())
 
     assert recursos.modelos_cargados() is None
+
+
+def test_descargar_modelo_pide_a_ollama_keep_alive_cero_solo_para_ese_modelo(monkeypatch):
+    llamadas = []
+    monkeypatch.setattr(
+        recursos.ollama, "generate", lambda **kw: llamadas.append(kw)
+    )
+    assert recursos.descargar_modelo("ollama", "gemma3:4b") is True
+    assert llamadas == [{"model": "gemma3:4b", "prompt": "", "keep_alive": 0}]
+
+
+def test_descargar_modelo_no_toca_ollama_si_el_proveedor_no_es_ollama(monkeypatch):
+    llamadas = []
+    monkeypatch.setattr(
+        recursos.ollama, "generate", lambda **kw: llamadas.append(kw)
+    )
+    assert recursos.descargar_modelo("openrouter", "x/y") is False
+    assert recursos.descargar_modelo("huggingface", "m.gguf") is False
+    assert llamadas == []
+
+
+def test_descargar_modelo_sin_nombre_no_toca_ollama(monkeypatch):
+    llamadas = []
+    monkeypatch.setattr(
+        recursos.ollama, "generate", lambda **kw: llamadas.append(kw)
+    )
+    assert recursos.descargar_modelo("ollama", "") is False
+    assert recursos.descargar_modelo("ollama", None) is False
+    assert llamadas == []
+
+
+def test_descargar_modelo_no_propaga_si_ollama_falla(monkeypatch):
+    def _roto(**kw):
+        raise ConnectionError("Ollama caido")
+
+    monkeypatch.setattr(recursos.ollama, "generate", _roto)
+    assert recursos.descargar_modelo("ollama", "gemma3:4b") is False
