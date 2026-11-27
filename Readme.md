@@ -338,6 +338,24 @@ agente se guardan aparte (`kind='agent'`), con su traza de herramientas.
 
 ---
 
+## Seguridad
+
+Merlyn está pensado para **uso personal en tu propia máquina**. Antes de exponerlo:
+
+- **No tiene autenticación.** Quien llegue a la interfaz de Streamlit puede usar tus
+  modelos, tus documentos indexados y las herramientas del agente. No lo publiques en
+  internet ni en una red que no controles.
+- **Ollama tampoco la tiene.** Con un servidor remoto, `OLLAMA_HOST=0.0.0.0` lo abre a
+  toda la red; limítalo con firewall, túnel SSH o VPN.
+- **`fetch_webpage` no restringe destinos.** El agente puede pedir cualquier URL, también
+  direcciones internas (`127.0.0.1`, tu red local). Un contenido web malicioso podría
+  intentar dirigirlo ahí. No actives el agente con páginas de las que no te fíes.
+- **`code_exec` está desactivado por defecto** (`AGENT_CODE_TOOL_MODE=disabled`). Actívalo
+  solo si entiendes que ejecuta código generado por un modelo.
+- **Tus datos no se versionan:** `src/.env` (claves de API), `chroma_db/` (vectores e
+  historial de conversaciones) y `documents/` están en `.gitignore`. Revisa
+  `git status` antes de publicar un fork.
+
 ## Roadmap / ideas pendientes
 
 - Autenticación de usuarios y aislamiento por usuario.
@@ -347,3 +365,9 @@ agente se guardan aparte (`kind='agent'`), con su traza de herramientas.
 - Búsqueda híbrida densa + léxica: descartada con datos (ver
   `docs/superpowers/specs/2026-09-03-merlyn-rag-agente-design.md`, §2b). El camino de
   vuelta está documentado ahí por si el uso real lo justifica.
+
+---
+
+## Licencia
+
+[MIT](LICENSE) © 2026 Juan P. Gutiérrez

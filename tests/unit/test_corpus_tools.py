@@ -72,7 +72,7 @@ def test_corpus_vacio_se_declara_explicitamente():
 def test_muestra_solo_el_nombre_de_archivo_no_la_ruta_absoluta():
     managers = {
         "notas": _ManagerFalso(
-            ["/home/gutidev/Documents/Dev/Merlyn_2.0.1/documents/CV_ESP_2025.pdf"],
+            ["/home/usuario/mi-proyecto/documents/informe_2025.pdf"],
             count=3,
         ),
     }
@@ -80,9 +80,9 @@ def test_muestra_solo_el_nombre_de_archivo_no_la_ruta_absoluta():
 
     resultado = tool_fn.invoke({})
 
-    assert "CV_ESP_2025.pdf" in resultado
-    assert "/home/gutidev" not in resultado
-    assert "Merlyn_2.0.1" not in resultado
+    assert "informe_2025.pdf" in resultado
+    assert "/home/usuario" not in resultado
+    assert "mi-proyecto" not in resultado
 
 
 def test_fallo_al_consultar_un_corpus_degrada_a_mensaje_sin_lanzar():

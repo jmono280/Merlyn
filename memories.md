@@ -590,7 +590,7 @@ Este plan describe los cambios necesarios para añadir un botón de descarga de 
 
     Comandos de lanzamiento para probar
 
-cd /home/gutidev/Documents/Dev/Merlyn_2.0.1
+cd <ruta-del-proyecto>
 
 # 1. Recrear entorno con una versión compatible (recomendado: 3.10/3.11)
 python3.11 -m venv venv        # o el intérprete 3.10 que tengas

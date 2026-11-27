@@ -26,3 +26,8 @@ chroma_db_eval/
 
 # Documents uploaded by user (optional, remove if you want to track them)
 documents/
+
+# Skills y registros de herramientas de asistente (enlaces a .venv y rutas locales)
+.agents/
+.claude/
+.atl/
