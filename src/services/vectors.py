@@ -5,6 +5,7 @@ from langchain_ollama.embeddings import OllamaEmbeddings
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
 import src.config as cfg
+from src.utils.ollama_host import host_activo
 import os
 import uuid
 
@@ -23,7 +24,7 @@ class ChromaManager:
         self.collection_name = collection_name
         
         # Initialize embeddings early
-        self.embeddings = OllamaEmbeddings(model=self.model)
+        self.embeddings = OllamaEmbeddings(model=self.model, base_url=host_activo())
         
         # Initialize the LangChain Chroma vectorstore
         self.vectorstore = Chroma(

@@ -12,6 +12,8 @@ que de verdad funciona lo comprueba la sonda de `src/services/sonda.py`.
 """
 import ollama
 
+from src.utils.ollama_host import api
+
 
 def declara_tools(modelo: str) -> bool:
     """True si el modelo declara la capacidad 'tools'.
@@ -21,7 +23,7 @@ def declara_tools(modelo: str) -> bool:
     que no puede usar herramientas.
     """
     try:
-        info = ollama.show(modelo)
+        info = api().show(modelo)
         capacidades_declaradas = getattr(info, "capabilities", None)
         # Una cadena no es una lista de capacidades aunque contenga la palabra
         # "tools": "in" sobre un str busca subcadena, no elemento, y dejaria

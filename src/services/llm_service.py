@@ -7,6 +7,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 import src.config as cfg
 from src.services.metricas_modelo import extraer
+from src.utils.ollama_host import host_activo
 import os
 
 
@@ -30,7 +31,7 @@ def build_chat_model(provider="ollama", model_name="", temperature=0.7):
     cadena/prompt asociado. Reutilizado por LLMService (chat con RAG) y AgentService
     (agente con herramientas) para no duplicar la lógica por proveedor."""
     if provider == "ollama":
-        return ChatOllama(model=model_name, temperature=temperature)
+        return ChatOllama(model=model_name, temperature=temperature, base_url=host_activo())
     elif provider == "huggingface":
         try:
             import torch

@@ -10,6 +10,8 @@ evitado; ver que modelos estan cargados si.
 import ollama
 import psutil
 
+from src.utils.ollama_host import api
+
 _BYTES_POR_GB = 1024 ** 3
 
 
@@ -31,7 +33,7 @@ def modelos_cargados() -> list[tuple[str, float]] | None:
     sabe si hay alguno.
     """
     try:
-        respuesta = ollama.ps()
+        respuesta = api().ps()
         modelos = getattr(respuesta, "models", None)
         if modelos is None:
             # Falta el atributo 'models': forma inesperada de la respuesta,
@@ -67,7 +69,7 @@ def descargar_modelo(proveedor: str, nombre: str | None) -> bool:
     if proveedor != "ollama" or not nombre:
         return False
     try:
-        ollama.generate(model=nombre, prompt="", keep_alive=0)
+        api().generate(model=nombre, prompt="", keep_alive=0)
         return True
     except Exception:
         return False

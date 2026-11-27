@@ -6,7 +6,12 @@ from pathlib import Path
 env_path = Path(__file__).parent / ".env"
 load_dotenv(dotenv_path=env_path)
 
-OLLAMA_API_URL = os.getenv("OLLAMA_API_URL")
+OLLAMA_API_URL = os.getenv("OLLAMA_API_URL")  # en desuso: ver OLLAMA_REMOTE_HOST
+# Ultima IP/URL de servidor Ollama remoto que se guardo. Solo la direccion: que se
+# use o no lo decide OLLAMA_HOST_ACTIVO, que cada sesion arranca en local.
+OLLAMA_REMOTE_HOST = os.getenv("OLLAMA_REMOTE_HOST", "")
+# URL base del servidor remoto en uso, o None (local). No se persiste a proposito.
+OLLAMA_HOST_ACTIVO = None
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL")
 MODEL = os.getenv("OLLAMA_MODEL")
 IA_NAME = os.getenv("IA_NAME")

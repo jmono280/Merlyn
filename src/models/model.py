@@ -1,6 +1,7 @@
 import subprocess
 import src.config as cfg
 import os
+from src.utils.ollama_host import api, host_activo
 
 class ModelManager:
     """Gestor de modelos para el sistema"""
@@ -45,6 +46,15 @@ class ModelManager:
             return []
 
     def _get_ollama_models(self) -> list:
+        if host_activo() is not None:
+            # Modo remoto: el binario `ollama` listaria los modelos de ESTA
+            # maquina, no los del servidor. Se pregunta al servidor.
+            try:
+                self.models = [m.model for m in api().list().models]
+                return self.models
+            except Exception:
+                self.models = []
+                return []
         try:
             cmd_output = subprocess.check_output(["ollama", "list"], text=True)
             self.models = [
